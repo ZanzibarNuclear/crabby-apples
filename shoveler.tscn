@@ -1,0 +1,98 @@
+[gd_scene format=3 uid="uid://dihwhjy5iak2x"]
+
+[ext_resource type="Script" uid="uid://jhq7t044dciu" path="res://shoveler.gd" id="1_26hn8"]
+[ext_resource type="Texture2D" uid="uid://xctk5oq5vwd" path="res://art/apple-panic/shovel-man-carry.png" id="2_ndda4"]
+[ext_resource type="Texture2D" uid="uid://pcot5eoxk5ms" path="res://art/apple-panic/shovel-man-climb-1.png" id="3_6bhxn"]
+[ext_resource type="Texture2D" uid="uid://uvg0oh5bs58r" path="res://art/apple-panic/shovel-man-climb-2.png" id="4_gs8hy"]
+[ext_resource type="Texture2D" uid="uid://cgr3ml886kp4l" path="res://art/apple-panic/shovel-man-down.png" id="5_0chlq"]
+[ext_resource type="Texture2D" uid="uid://d18mjenapmc2c" path="res://art/apple-panic/shovel-resting.png" id="5_6bhxn"]
+[ext_resource type="Texture2D" uid="uid://ddpcknf5twals" path="res://art/apple-panic/shovel-man-up.png" id="6_4mn45"]
+[ext_resource type="Texture2D" uid="uid://cplv32g1bad44" path="res://art/apple-panic/shovel-man-face-front.png" id="7_w8llx"]
+[ext_resource type="Texture2D" uid="uid://bhteaq1yj3n55" path="res://art/apple-panic/shovel-man-landing.png" id="8_rnpvs"]
+[ext_resource type="Texture2D" uid="uid://bbnfxmiqiggso" path="res://art/apple-panic/shovel-man-falling.png" id="9_kju1d"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_ribmw"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_ndda4")
+}],
+"loop": 0,
+"name": &"carry",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 2.0,
+"texture": ExtResource("3_6bhxn")
+}, {
+"duration": 2.0,
+"texture": ExtResource("4_gs8hy")
+}],
+"loop": 1,
+"name": &"climb",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("5_6bhxn")
+}],
+"loop": 0,
+"name": &"dead",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("7_w8llx")
+}],
+"loop": 0,
+"name": &"face_front",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 5.0,
+"texture": ExtResource("9_kju1d")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_rnpvs")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7_w8llx")
+}],
+"loop": 0,
+"name": &"fall",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("5_0chlq")
+}, {
+"duration": 3.0,
+"texture": ExtResource("6_4mn45")
+}],
+"loop": 1,
+"name": &"shovel",
+"speed": 5.0
+}]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_7mycd"]
+size = Vector2(16, 25)
+
+[node name="Shoveler" type="Area2D" unique_id=1835120920]
+collision_layer = 2
+script = ExtResource("1_26hn8")
+
+[node name="ShovelerSprite" type="AnimatedSprite2D" parent="." unique_id=1667168470]
+position = Vector2(0, -16)
+sprite_frames = SubResource("SpriteFrames_ribmw")
+animation = &"carry"
+autoplay = "face_front"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1725610979]
+position = Vector2(0, -16.5)
+shape = SubResource("RectangleShape2D_7mycd")
+
+[node name="ShovelTimer" type="Timer" parent="." unique_id=1663477778]
+wait_time = 0.6
+
+[connection signal="area_entered" from="." to="." method="_on_area_entered"]
+[connection signal="timeout" from="ShovelTimer" to="." method="_on_shovel_timer_timeout"]

@@ -1,0 +1,29 @@
+[gd_scene format=3 uid="uid://4j08h46ex2tx"]
+
+[ext_resource type="PackedScene" uid="uid://dihwhjy5iak2x" path="res://shoveler.tscn" id="1_m8dl5"]
+[ext_resource type="Script" uid="uid://dvgejv18ilwaq" path="res://crabby_apples.gd" id="1_rikmj"]
+[ext_resource type="PackedScene" uid="uid://bau8ewjhy708r" path="res://crabby_game_board.tscn" id="2_53pc0"]
+[ext_resource type="Resource" uid="uid://dq37d64dhaam4" path="res://levels/levels.tres" id="3_levels"]
+[ext_resource type="PackedScene" uid="uid://we5utm2x27wl" path="res://crabby_ui.tscn" id="4_ui"]
+[ext_resource type="Script" uid="uid://fh5jg303ausk" path="res://crabby_camera.gd" id="5_camera"]
+
+[node name="CrabbyApples" type="Node2D" unique_id=212941764]
+script = ExtResource("1_rikmj")
+levels = ExtResource("3_levels")
+metadata/_edit_lock_ = true
+
+[node name="CrabbyGameBoard" parent="." unique_id=1344610103 instance=ExtResource("2_53pc0")]
+
+[node name="Shoveler" parent="." unique_id=1092057391 node_paths=PackedStringArray("board") instance=ExtResource("1_m8dl5")]
+position = Vector2(243, 159)
+board = NodePath("../CrabbyGameBoard")
+
+[node name="CrabbyUI" parent="." unique_id=366751820 instance=ExtResource("4_ui")]
+
+[node name="CrabbyCamera" type="Camera2D" parent="." node_paths=PackedStringArray("board", "play_area")]
+script = ExtResource("5_camera")
+board = NodePath("../CrabbyGameBoard/GameBoardTiles")
+play_area = NodePath("../CrabbyUI/Frame/PlayArea")
+
+[connection signal="dig" from="Shoveler" to="." method="_on_shoveler_dig"]
+[connection signal="smash" from="Shoveler" to="." method="_on_shoveler_smash"]

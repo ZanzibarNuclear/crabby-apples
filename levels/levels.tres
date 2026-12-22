@@ -1,0 +1,95 @@
+[gd_resource type="Resource" script_class="GameLevels" format=3 uid="uid://dq37d64dhaam4"]
+
+[ext_resource type="Script" uid="uid://c2jw58adb0xvp" path="res://game_levels.gd" id="1_game"]
+[ext_resource type="Script" uid="uid://c1k16bm6bdeew" path="res://level_definition.gd" id="2_level"]
+[ext_resource type="Script" uid="uid://blgisf3ngel0r" path="res://apple_spawn.gd" id="3_apple"]
+
+[sub_resource type="Resource" id="Level_random"]
+resource_name = "Random"
+script = ExtResource("2_level")
+placement = 1
+
+[sub_resource type="Resource" id="Apple_1a"]
+resource_name = "rotten, floor 5, column 5, right"
+script = ExtResource("3_apple")
+floor_number = 5
+column = 5
+facing = 1
+
+[sub_resource type="Resource" id="Apple_1b"]
+resource_name = "rotten, floor 3, column 3, right"
+script = ExtResource("3_apple")
+floor_number = 3
+column = 3
+facing = 1
+
+[sub_resource type="Resource" id="Apple_1c"]
+resource_name = "rotten, floor 2, column 2, left"
+script = ExtResource("3_apple")
+floor_number = 2
+column = 2
+
+[sub_resource type="Resource" id="Apple_1d"]
+resource_name = "rotten, floor 0, column 4, left"
+script = ExtResource("3_apple")
+column = 4
+
+[sub_resource type="Resource" id="Level_1"]
+resource_name = "Level 1"
+script = ExtResource("2_level")
+apples = Array[ExtResource("3_apple")]([SubResource("Apple_1a"), SubResource("Apple_1b"), SubResource("Apple_1c"), SubResource("Apple_1d")])
+
+[sub_resource type="Resource" id="Apple_2a"]
+resource_name = "rotten, floor 4, column 1, left"
+script = ExtResource("3_apple")
+floor_number = 4
+column = 1
+
+[sub_resource type="Resource" id="Apple_2b"]
+resource_name = "rotten, floor 4, column 5, right"
+script = ExtResource("3_apple")
+floor_number = 4
+column = 5
+facing = 1
+
+[sub_resource type="Resource" id="Apple_2c"]
+resource_name = "rotten, floor 4, column 8, left"
+script = ExtResource("3_apple")
+floor_number = 4
+column = 8
+
+[sub_resource type="Resource" id="Apple_2d"]
+resource_name = "rotten, floor 3, column 3, right"
+script = ExtResource("3_apple")
+floor_number = 3
+column = 3
+facing = 1
+
+[sub_resource type="Resource" id="Apple_2e"]
+resource_name = "rotten, floor 2, column 7, left"
+script = ExtResource("3_apple")
+floor_number = 2
+column = 7
+
+[sub_resource type="Resource" id="Apple_2f"]
+resource_name = "rotten, floor 1, column 3, right"
+script = ExtResource("3_apple")
+floor_number = 1
+column = 3
+facing = 1
+
+[sub_resource type="Resource" id="Apple_2g"]
+resource_name = "rotten, floor 0, column 3, right"
+script = ExtResource("3_apple")
+column = 3
+facing = 1
+
+[sub_resource type="Resource" id="Level_2"]
+resource_name = "Level 2"
+script = ExtResource("2_level")
+apples = Array[ExtResource("3_apple")]([SubResource("Apple_2a"), SubResource("Apple_2b"), SubResource("Apple_2c"), SubResource("Apple_2d"), SubResource("Apple_2e"), SubResource("Apple_2f"), SubResource("Apple_2g")])
+
+[resource]
+script = ExtResource("1_game")
+rounds = Array[ExtResource("2_level")]([SubResource("Level_1"), SubResource("Level_2")])
+random_level = SubResource("Level_random")

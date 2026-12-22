@@ -1,0 +1,9 @@
+[gd_scene format=3 uid="uid://c136bwg716vd0"]
+
+[ext_resource type="Script" uid="uid://bex0ldta55osj" path="res://main.gd" id="1_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://4j08h46ex2tx" path="res://crabby_apples.tscn" id="2_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://cbdffqm7jdxyn" path="res://experiment/test_level.tscn" id="3_h2yge"]
+
+[node name="Main" type="Node2D" unique_id=412257698]
+script = ExtResource("1_0xm2m")
+levels = Array[PackedScene]([ExtResource("2_0xm2m"), ExtResource("3_h2yge")])
