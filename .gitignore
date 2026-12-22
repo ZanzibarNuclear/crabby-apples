@@ -10,6 +10,7 @@
 export.cfg
 export_credentials.cfg
 *.tmp
+dist/
 
 # Imported translations (automatically generated from CSV files)
 *.translation
@@ -23,3 +24,5 @@ mono_crash.*.json
 *.exe
 # Uncomment if your project does not version PCK files as runtime dependencies.
 # *.pck
+
+.DS_Store
