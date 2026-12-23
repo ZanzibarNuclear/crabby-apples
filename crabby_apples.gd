@@ -5,6 +5,8 @@ const GOLDEN_SCENE := preload("res://golden_crabby.tscn")
 const GREEN_SCENE := preload("res://green_crabby.tscn")
 const CHAIN_POINTS := 5
 const CLEAR_POINTS := 20
+# Hold the cleared board so the fanfare and the win can land.
+const CLEAR_PAUSE := 5.0
 
 # The round that is playing. 1 is the first. Clear it without dying and the
 # next designed round starts. After the last one, the player can keep going
@@ -18,6 +20,9 @@ const CLEAR_POINTS := 20
 @onready var splat_sound = $SplatSound
 @onready var dig_sound = $DiggingSound
 @onready var smash_sound = $SmashingSound
+@onready var ooph_sound = $OophSound
+@onready var clank_sound = $ClankSound
+@onready var tada_sound = $TadaSound
 
 var score := 0
 var _round_over := false
@@ -26,10 +31,14 @@ var _restarting := false
 var _random_run := false
 var _rolled: LevelDefinition
 var _offering_random := false
+# Fanfare is playing and the next round has not started yet.
+var _savoring := false
+var _savor_id := 0
 
 func _ready() -> void:
 	$Shoveler.started.connect(_on_shoveler_started)
 	$Shoveler.caught.connect(_on_shoveler_caught)
+	$Shoveler.landed.connect(_on_shoveler_landed)
 	$Shoveler.dig_began.connect(_on_shoveler_dig_began)
 	$Shoveler.smash_began.connect(_on_shoveler_smash_began)
 	ui.restart_confirmed.connect(_on_restart_confirmed)
@@ -49,9 +58,15 @@ func _on_shoveler_started() -> void:
 
 func _on_shoveler_caught() -> void:
 	_round_over = true
+	clank_sound.play()
 	for apple in get_tree().get_nodes_in_group("crabby"):
 		apple.halt()
 	ui.show_outcome(false)
+
+func _on_shoveler_landed() -> void:
+	if _round_over:
+		return
+	ooph_sound.play()
 
 func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed("replay"):
@@ -80,6 +95,9 @@ func _restart() -> void:
 	if _restarting:
 		return
 	_restarting = true
+	_savoring = false
+	_savor_id += 1
+	get_tree().paused = false
 	ui.hide_help()
 	for apple in get_tree().get_nodes_in_group("crabby"):
 		apple.queue_free()
@@ -115,11 +133,22 @@ func _on_apple_gone() -> void:
 	call_deferred("_check_level_clear")
 
 func _check_level_clear() -> void:
-	if _restarting or _round_over or _offering_random or $Shoveler.is_dead():
+	if _restarting or _round_over or _offering_random or _savoring or $Shoveler.is_dead():
 		return
 	if not get_tree().get_nodes_in_group("crabby").is_empty():
 		return
+	_savoring = true
+	_savor_id += 1
+	var savor_id := _savor_id
 	_add_score(CLEAR_POINTS)
+	tada_sound.play()
+	ui.show_clear()
+	get_tree().paused = true
+	await get_tree().create_timer(CLEAR_PAUSE, true).timeout
+	if savor_id != _savor_id or _restarting:
+		return
+	get_tree().paused = false
+	_savoring = false
 	var next := level_number + 1
 	if _random_run:
 		_rolled = _roll_random()
@@ -139,6 +168,7 @@ func _begin_round(number: int) -> void:
 	_place_shoveler()
 	$Shoveler.reset_round()
 	ui.set_level(level_number)
+	ui.show_opening()
 	print("Level ", level_number, " is next.")
 	_spawn_apples()
 

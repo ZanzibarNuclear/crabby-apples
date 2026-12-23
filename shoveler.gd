@@ -9,6 +9,8 @@ signal dig_began
 signal started
 # A Crabby hitbox met his. The round is over.
 signal caught
+# Feet hit the floor after a fall. The knee-bend pose starts here.
+signal landed
 
 const NORMAL_SPEED = 20.0
 # A scooped floor still holds him, but he picks his way across it.
@@ -304,6 +306,7 @@ func _start_landing() -> void:
 	var frames: SpriteFrames = _animation.sprite_frames
 	_land_left = frames.get_frame_duration("fall", 1) / frames.get_animation_speed("fall")
 	_hold_fall_frame(1)
+	landed.emit()
 	print("Ooof.")
 
 func _tick_landing(delta: float) -> void:

@@ -240,28 +240,32 @@ def generate_splat(filename=None, duration=0.5, sample_rate=44100):
     print(f"Generated '{filename}' ({duration}s)")
 
 
+def _clip_sample(source_name, start_s, end_s, fade_in_s=0.004, fade_out_s=0.040, peak=0.90):
+    source = Path(__file__).resolve().parent / source_name
+    samples, sample_rate = _read_wav(str(source))
+    start = int(start_s * sample_rate)
+    end = int(end_s * sample_rate)
+    clip = samples[start:end]
+
+    fade_in = min(len(clip), int(fade_in_s * sample_rate))
+    fade_out = min(len(clip), int(fade_out_s * sample_rate))
+    for i in range(fade_in):
+        clip[i] *= i / fade_in
+    for i in range(fade_out):
+        clip[-(i + 1)] *= i / fade_out
+
+    level = max(abs(sample) for sample in clip) or 1.0
+    clip = [sample * (peak / level) for sample in clip]
+    return clip, sample_rate
+
+
 def generate_dig(filename=None):
     if filename is None:
         filename = _sound_path("dig.wav")
 
     # First scoop in the longer shovel recording, from just before the bite
     # through the dirt tail. The next hit starts near 1.0s.
-    source = Path(__file__).resolve().parent / "shovel-digging-dirt.wav"
-    samples, sample_rate = _read_wav(str(source))
-    start = int(0.32 * sample_rate)
-    end = int(0.62 * sample_rate)
-    clip = samples[start:end]
-
-    fade_in = int(0.004 * sample_rate)
-    fade_out = int(0.040 * sample_rate)
-    for i in range(fade_in):
-        clip[i] *= i / fade_in
-    for i in range(fade_out):
-        clip[-(i + 1)] *= i / fade_out
-
-    peak = max(abs(sample) for sample in clip) or 1.0
-    clip = [sample * (0.90 / peak) for sample in clip]
-
+    clip, sample_rate = _clip_sample("shovel-digging-dirt.wav", 0.32, 0.62)
     _write_wav(filename, clip, sample_rate)
     duration = len(clip) / sample_rate
     print(f"Generated '{filename}' ({duration:.2f}s)")
@@ -340,10 +344,46 @@ def generate_smash(filename=None, duration=0.40, sample_rate=44100):
     print(f"Generated '{filename}' ({duration}s)")
 
 
+def generate_ooph(filename=None):
+    if filename is None:
+        filename = _sound_path("ooph.wav")
+
+    # Male "oof", a short breath out. The source is already one take.
+    clip, sample_rate = _clip_sample("male-oof.wav", 0.0, 0.27, fade_out_s=0.020)
+    _write_wav(filename, clip, sample_rate)
+    duration = len(clip) / sample_rate
+    print(f"Generated '{filename}' ({duration:.2f}s)")
+
+
+def generate_clank(filename=None):
+    if filename is None:
+        filename = _sound_path("clank.wav")
+
+    # Dropped shovel: first hit, the louder clank, then the bounce as it settles.
+    clip, sample_rate = _clip_sample("shovel-drop.wav", 0.05, 1.12, fade_out_s=0.080)
+    _write_wav(filename, clip, sample_rate)
+    duration = len(clip) / sample_rate
+    print(f"Generated '{filename}' ({duration:.2f}s)")
+
+
+def generate_tada(filename=None):
+    if filename is None:
+        filename = _sound_path("tada.wav")
+
+    # Short trumpet "ta daaa". Keep the held note and trim the quiet tail.
+    clip, sample_rate = _clip_sample("tada-fanfare.wav", 0.0, 1.32, fade_out_s=0.060)
+    _write_wav(filename, clip, sample_rate)
+    duration = len(clip) / sample_rate
+    print(f"Generated '{filename}' ({duration:.2f}s)")
+
+
 GENERATORS = {
     "splat": generate_splat,
     "dig": generate_dig,
     "smash": generate_smash,
+    "ooph": generate_ooph,
+    "clank": generate_clank,
+    "tada": generate_tada,
 }
 
 

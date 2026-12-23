@@ -3,6 +3,7 @@ extends CanvasLayer
 const OPENING_MESSAGE := "Watch out! Apples are on the loose!!"
 const DIED_MESSAGE := "You died. Play again? (p)"
 const WON_MESSAGE := "You won! Play again? (p)"
+const CLEAR_MESSAGE := "Level clear!"
 
 signal restart_confirmed
 signal restart_canceled
@@ -41,6 +42,9 @@ func set_message(text: String) -> void:
 
 func show_outcome(won: bool) -> void:
 	set_message(WON_MESSAGE if won else DIED_MESSAGE)
+
+func show_clear() -> void:
+	set_message(CLEAR_MESSAGE)
 
 # Back to the warning. A restart closes help if it is still up.
 func show_opening() -> void:
