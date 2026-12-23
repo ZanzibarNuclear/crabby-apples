@@ -21,6 +21,8 @@ config/icon="uid://c247lvgvwejt8"
 window/size/viewport_width=1010
 window/size/viewport_height=658
 window/size/initial_position_type=0
+window/size/window_width_override=2020
+window/size/window_height_override=1316
 window/stretch/mode="viewport"
 window/stretch/scale_mode="integer"
 
