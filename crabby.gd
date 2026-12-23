@@ -1,10 +1,12 @@
+class_name Crabby
 extends Area2D
 
 # Walks the floors and climbs ladders at the Shoveler's pace.
 # Each frame he either keeps moving, or a choice point stops him and he
 # picks a new direction. The points are the middle of a ladder, each floor
-# of a climb, and the edge of the board. A bump is the other trigger:
-# Godot reports it, and the only option is to turn around.
+# of a climb, and the edge of the board. The movement strategy makes that
+# pick. A bump is the other trigger: Godot reports it, and the only option
+# is to turn around.
 # A hole is not a choice. He walks to its middle, drops, and stays.
 # partial-1 or partial-2 stops him. One scoop deep takes one shovel beat, two
 # scoops take two, and then he walks on the same way.
@@ -36,6 +38,9 @@ signal chained
 @export var board: Node2D
 # How long a stuck apple wriggles before it climbs out and fills the hole.
 @export var wriggle_time := 10.0
+# The strategy that chooses at a ladder, a floor, or a wall.
+# Kind scripts can adopt a different strategy. Rotten keeps this random one.
+var move: AppleMove = RandomMove.new()
 
 # The way he is going. Left and right stay on the floor.
 # Up and down stay on a ladder. A coin flip picks left or right.
@@ -508,7 +513,7 @@ func _stop(point: Choice) -> void:
 func _choose(point: Choice) -> void:
 	if point.kind == "floor":
 		_floor = board.floor_number(point.cell)
-	var pick := _pick(_options(point))
+	var pick := _pick(point, _options(point))
 	if pick < 0:
 		return
 	_announce(pick)
@@ -611,11 +616,20 @@ func _ladder_x() -> float:
 		cell.x = _column
 	return float(board.cell_x(cell))
 
-func _pick(options: Array[int]) -> int:
+func splat_points() -> int:
+	return 10
+
+# Floors a knock-through fall must cover before this kind splats.
+# Rotten dies on any such fall. Golden and green override this.
+# The shared landing still splats every kind until the next pass.
+func floors_to_splat() -> int:
+	return 1
+
+func _pick(point: Choice, options: Array[int]) -> int:
 	if options.is_empty():
 		print("Crabby on ", _floor_name(), " has nowhere to go.")
 		return -1
-	return options[randi() % options.size()]
+	return move.pick(self, point.kind, options)
 
 func _announce(pick: int) -> void:
 	var where := _floor_name()

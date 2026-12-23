@@ -1,7 +1,8 @@
 extends Node2D
 
-const CRABBY_SCENE := preload("res://crabby.tscn")
-const APPLE_POINTS := 10
+const ROTTEN_SCENE := preload("res://rotten_crabby.tscn")
+const GOLDEN_SCENE := preload("res://golden_crabby.tscn")
+const GREEN_SCENE := preload("res://green_crabby.tscn")
 const CHAIN_POINTS := 5
 const CLEAR_POINTS := 20
 
@@ -98,8 +99,8 @@ func _add_score(points: int) -> void:
 	score += points
 	ui.set_score(score)
 
-func _on_apple_splatted() -> void:
-	_add_score(APPLE_POINTS)
+func _on_apple_splatted(apple: Crabby) -> void:
+	_add_score(apple.splat_points())
 
 func _on_apple_chained() -> void:
 	_add_score(CHAIN_POINTS)
@@ -209,6 +210,15 @@ func _roll_random() -> LevelDefinition:
 	print("Random level: shoveler on floor ", stand.y, " column ", stand.x, ", ", count, " apples.")
 	return rolled
 
+func _scene_for(kind: AppleSpawn.Kind) -> PackedScene:
+	match kind:
+		AppleSpawn.Kind.GOLDEN:
+			return GOLDEN_SCENE
+		AppleSpawn.Kind.GREEN:
+			return GREEN_SCENE
+		_:
+			return ROTTEN_SCENE
+
 func _level_this_round() -> LevelDefinition:
 	if _random_run:
 		return _rolled
@@ -230,13 +240,10 @@ func _spawn_fixed(level: LevelDefinition) -> void:
 
 func _place_apple(apple_spawn: AppleSpawn, blocked: Array[Node2D]) -> void:
 	var kind := apple_spawn.kind_name()
-	if apple_spawn.kind != AppleSpawn.Kind.ROTTEN:
-		print("No pictures yet for a ", kind, " apple.")
-		return
 	var floor_number := apple_spawn.floor_number
 	var column := apple_spawn.column
 	var facing := apple_spawn.facing_name()
-	var apple := CRABBY_SCENE.instantiate()
+	var apple := _scene_for(apple_spawn.kind).instantiate()
 	var feet: Vector2 = board.feet_at(floor_number, column)
 	if feet == Vector2.INF:
 		apple.free()
@@ -256,7 +263,7 @@ func _stand_apple(apple: Area2D, feet: Vector2, blocked: Array[Node2D], facing: 
 	apple.board = board
 	apple.stand_on(feet)
 	add_child(apple)
-	apple.splatted.connect(_on_apple_splatted)
+	apple.splatted.connect(_on_apple_splatted.bind(apple))
 	apple.chained.connect(_on_apple_chained)
 	apple.tree_exited.connect(_on_apple_gone)
 	if facing != Vector2i.ZERO:
