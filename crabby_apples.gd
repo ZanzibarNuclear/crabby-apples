@@ -15,6 +15,7 @@ const CLEAR_POINTS := 20
 @onready var board = $CrabbyGameBoard
 @onready var ui = $CrabbyUI
 @onready var camera = $CrabbyCamera
+@onready var splat = $SplatSoundEffect
 
 var score := 0
 var _round_over := false
@@ -101,6 +102,7 @@ func _add_score(points: int) -> void:
 
 func _on_apple_splatted(apple: Crabby) -> void:
 	_add_score(apple.splat_points())
+	splat.play()
 
 func _on_apple_chained() -> void:
 	_add_score(CHAIN_POINTS)
