@@ -2,7 +2,7 @@ extends Area2D
 
 signal smash
 signal dig
-# First left or right step. The apples wait for this.
+# First move in any direction. The apples wait for this.
 signal started
 # A Crabby hitbox met his. The round is over.
 signal caught
@@ -342,6 +342,7 @@ func _start_climb(dir: Vector2i) -> void:
 	feet.x = _climb_x(cell)
 	global_position = feet
 	_show_pose("climb")
+	_note_first_step()
 
 func _climb_x(cell: Vector2i) -> float:
 	return board.cell_x(cell) + CLIMB_X_NUDGE

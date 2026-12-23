@@ -114,7 +114,7 @@ func stand_on(floor_line: Vector2) -> void:
 		return
 	_floor = board.floor_number(board.feet_cell(floor_line))
 
-# The round starts when the Shoveler takes his first step.
+# The round starts when the Shoveler takes his first move.
 func begin() -> void:
 	_marching = true
 
