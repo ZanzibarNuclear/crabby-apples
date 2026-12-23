@@ -339,6 +339,12 @@ size_flags_vertical = 3
 text = "(P)lay"
 vertical_alignment = 1
 
+[node name="Quit" type="Label" parent="ControlsHelp/Column/Row2/Actions" unique_id=1428534730]
+layout_mode = 2
+size_flags_vertical = 3
+text = "(Q)uit"
+vertical_alignment = 1
+
 [node name="Restart" type="ConfirmationDialog" parent="." unique_id=1736451070]
 process_mode = 3
 title = "Crabby Apples"
@@ -357,5 +363,15 @@ theme = SubResource("Theme_confirm")
 ok_button_text = "Yes"
 dialog_text = "Keep going on random levels?
 The score climbs until you die."
+dialog_autowrap = true
+cancel_button_text = "No"
+
+[node name="Quit" type="ConfirmationDialog" parent="." unique_id=1736451072]
+process_mode = 3
+title = "Crabby Apples"
+borderless = true
+theme = SubResource("Theme_confirm")
+ok_button_text = "Yes"
+dialog_text = "Quit the game?"
 dialog_autowrap = true
 cancel_button_text = "No"

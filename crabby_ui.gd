@@ -9,6 +9,8 @@ signal restart_confirmed
 signal restart_canceled
 signal random_confirmed
 signal random_canceled
+signal quit_confirmed
+signal quit_canceled
 
 @onready var _level: Label = $Frame/TopBar/Stats/Level
 @onready var _score: Label = $Frame/TopBar/Stats/Score
@@ -17,12 +19,17 @@ signal random_canceled
 @onready var _controls: AcceptDialog = $ControlsHelp
 @onready var _restart_confirm: ConfirmationDialog = $Restart
 @onready var _random_confirm: ConfirmationDialog = $Random
+@onready var _quit_confirm: ConfirmationDialog = $Quit
+# Help is exclusive, so it steps aside while quit asks. No puts it back.
+var _restore_help := false
 
 func _ready() -> void:
 	_restart_confirm.confirmed.connect(func() -> void: restart_confirmed.emit())
 	_restart_confirm.canceled.connect(func() -> void: restart_canceled.emit())
 	_random_confirm.confirmed.connect(func() -> void: random_confirmed.emit())
 	_random_confirm.canceled.connect(func() -> void: random_canceled.emit())
+	_quit_confirm.confirmed.connect(func() -> void: quit_confirmed.emit())
+	_quit_confirm.canceled.connect(_on_quit_dialog_canceled)
 	_help_button.pressed.connect(show_help)
 	set_message(OPENING_MESSAGE)
 	# Help opens by itself only this once. Later games wait for ? or H.
@@ -66,6 +73,23 @@ func ask_random() -> void:
 
 func is_asking_random() -> bool:
 	return _random_confirm.visible
+
+func ask_quit() -> void:
+	if _quit_confirm.visible:
+		return
+	_restore_help = _controls.visible
+	if _restore_help:
+		hide_help()
+	_quit_confirm.popup_centered()
+
+func is_asking_quit() -> bool:
+	return _quit_confirm.visible
+
+func _on_quit_dialog_canceled() -> void:
+	if _restore_help:
+		_restore_help = false
+		show_help()
+	quit_canceled.emit()
 
 func show_help() -> void:
 	_fit_help.call_deferred()

@@ -46,6 +46,8 @@ func _ready() -> void:
 	ui.restart_canceled.connect(_on_restart_canceled)
 	ui.random_confirmed.connect(_on_random_confirmed)
 	ui.random_canceled.connect(_on_random_canceled)
+	ui.quit_confirmed.connect(_on_quit_confirmed)
+	ui.quit_canceled.connect(_on_quit_canceled)
 	ui.set_level(level_number)
 	ui.set_score(score)
 	camera.play_area = ui.play_area()
@@ -70,14 +72,29 @@ func _on_shoveler_landed() -> void:
 	ooph_sound.play()
 
 func _process(_delta: float) -> void:
-	if Input.is_action_just_pressed("replay"):
+	if Input.is_action_just_pressed("quit"):
+		_on_quit_pressed()
+	elif Input.is_action_just_pressed("replay"):
 		_on_replay_pressed()
 	elif Input.is_action_just_pressed("help"):
 		ui.show_help()
 
+# Q always asks first. Yes closes the game. No leaves the round as it is.
+func _on_quit_pressed() -> void:
+	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit():
+		return
+	get_tree().paused = true
+	ui.ask_quit()
+
+func _on_quit_confirmed() -> void:
+	get_tree().quit()
+
+func _on_quit_canceled() -> void:
+	get_tree().paused = false
+
 # P in the middle of a round asks first. After a win or a death it starts over.
 func _on_replay_pressed() -> void:
-	if _restarting or ui.is_asking_restart() or ui.is_asking_random():
+	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit():
 		return
 	if _round_over:
 		_restart()
