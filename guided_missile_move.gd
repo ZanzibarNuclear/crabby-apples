@@ -3,8 +3,9 @@ extends AppleMove
 
 # Green keeps its heading until a ladder or a floor crossing. At that
 # intersection it chooses a direction toward the Shoveler, then sticks
-# with that until the next intersection. A ladder that only leads away
-# from the Shoveler's floor is ignored, and green keeps walking.
+# with that until the next intersection. On the Shoveler's floor, green
+# steps off and walks toward him. A ladder that only leads away from
+# his floor is ignored, and green keeps walking.
 const SLACK := 4.0
 
 func pick(apple: Node, point_kind: String, options: Array[int]) -> int:
@@ -39,6 +40,9 @@ func _goes_away_vertically(apple: Node, pick: int) -> bool:
 		return false
 	var mine: Vector2 = apple.get_feet_position()
 	var his: Vector2 = shoveler.get_feet_position()
+	# Already on his floor. Climbing on would leave him behind.
+	if _same_floor(apple, mine, his) or absf(his.y - mine.y) <= SLACK:
+		return true
 	if way.y < 0:
 		return his.y > mine.y + SLACK
 	return his.y < mine.y - SLACK
