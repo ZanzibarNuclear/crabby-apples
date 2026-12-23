@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cnsrubos8q72d"
-path="res://.godot/imported/rotten-apple-fade-out.png-5d0b60345b4736bcfa70d1877939c25d.ctex"
+uid="uid://dm46rhj4mt888"
+path="res://.godot/imported/green-apple1.png-5d03b8bd02e3df20ea103565535be8c6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/apple-panic/rotten-apple-fade-out.png"
-dest_files=["res://.godot/imported/rotten-apple-fade-out.png-5d0b60345b4736bcfa70d1877939c25d.ctex"]
+source_file="res://art/apple-panic/green-apple1.png"
+dest_files=["res://.godot/imported/green-apple1.png-5d03b8bd02e3df20ea103565535be8c6.ctex"]
 
 [params]
 
