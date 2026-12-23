@@ -1,8 +1,11 @@
 class_name GoldenCrabby
 extends Crabby
 
-# Golden still wanders with the random strategy. Sight chase comes later.
-# Fall distance and the short-fall stun also wait for the next pass.
+# Golden wanders until it sees the Shoveler, then holds that line.
+# A knock-through of one floor stuns him. Two or more floors splat him.
+func _init() -> void:
+	move = LineOfSightMove.new()
+
 func splat_points() -> int:
 	return 20
 

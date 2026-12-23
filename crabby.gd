@@ -22,6 +22,8 @@ const FALL_SPEED := SPEED * 2.0
 const STUCK_BELOW := 17.0
 # Same beat as the Shoveler's shovel. One dig changes the brick when that beat ends.
 const FILL_BEAT := 0.6
+# A short knock-through leaves golden or green helpless for about this long.
+const STUN_TIME := 1.0
 # The picture sticks out this far past the node on each side.
 const BODY_HALF := 9.0
 # The red body only. Sprite rows 7-18, not the stem above or the legs below.
@@ -65,8 +67,13 @@ var _fall_x := 0.0
 # Standing on partial-1 or partial-2, waiting out the next scoop.
 var _filling := false
 var _fill_wait := 0.0
-# Smashed through the floor. The fall ends in a splat.
+# Smashed through the floor. The fall ends in a splat, or a short-fall stun.
 var _dying := false
+# Floor he was smashed from. The drop from here decides splat or survival.
+var _smash_floor := 0
+# Survived a short knock-through. Harmless until the stun ends.
+var _stunned := false
+var _stun_left := 0.0
 # Time left before a stuck apple starts climbing out.
 var _wriggle_left := 0.0
 # Climbing out of the hole. Harmless until he is back on the floor.
@@ -93,6 +100,8 @@ func stand_on(floor_line: Vector2) -> void:
 	_filling = false
 	_dying = false
 	_escaping = false
+	_stunned = false
+	_stun_left = 0.0
 	_wriggle_left = 0.0
 	_set_stuck_hitbox(false)
 	$AnimatedSprite2D.rotation = 0.0
@@ -130,9 +139,13 @@ func _process(delta: float) -> void:
 		return
 	if _dying:
 		return
+	if _stunned:
+		_tick_stun(delta)
+		return
 	if _filling:
 		_fill(delta)
 		return
+	move.tick(self)
 	# A hole is not a choice point. A hole drops him. partial-1 or partial-2
 	# stops him long enough to fill it, then he keeps this direction.
 	if direction.y == 0 and _find_hole():
@@ -299,8 +312,11 @@ func is_escaping() -> bool:
 func is_falling() -> bool:
 	return _falling
 
+func is_stunned() -> bool:
+	return _stunned
+
 func is_harmless() -> bool:
-	return _stuck or _escaping or _falling or _dying
+	return _stuck or _escaping or _falling or _dying or _stunned
 
 # Lethal contact uses the red body. The stem and legs can brush past.
 func body_hitbox() -> Rect2:
@@ -312,7 +328,7 @@ func hole_cell() -> Vector2i:
 func hole_floor_y() -> float:
 	return board.floor_line(_hole)
 
-# Knocked through. He splats on the next stuck apple or solid floor.
+# Knocked through. He falls to the next stuck apple or solid floor.
 # A falling Shoveler can still do this while the apple is climbing out.
 func smash_through() -> void:
 	if not _stuck and not _escaping:
@@ -322,6 +338,7 @@ func smash_through() -> void:
 	_dying = true
 	_falling = true
 	_fall_x = global_position.x
+	_smash_floor = board.floor_number(_hole)
 	_set_stuck_hitbox(true)
 	print("Crabby on ", _floor_name(), " is smashed through.")
 
@@ -346,9 +363,56 @@ func _death_drop(delta: float) -> void:
 	_fill_passed_holes()
 	if caught != null and is_equal_approx(land_y, caught.hole_floor_y()):
 		caught.smash_through()
+		board.close_hole(caught.hole_cell())
 		chained.emit()
 		print("Crabby lands on the apple below and knocks it through.")
-	_splat()
+	_land_knock_through()
+
+# Floors covered since the smash. Hitting a stuck apple or a solid floor
+# ends this apple's drop, and that distance decides splat or survival.
+func _knock_floors() -> int:
+	var land_floor: int = board.floor_number(board.feet_cell(get_feet_position()))
+	return _smash_floor - land_floor
+
+func _land_knock_through() -> void:
+	var fallen := _knock_floors()
+	if fallen >= floors_to_splat():
+		_splat()
+		return
+	# A survivor never stays in a hole. An open hole lets him keep falling.
+	var here: Vector2i = board.feet_cell(get_feet_position())
+	if board.is_hole(here):
+		print("Crabby on ", _floor_name(), " survives and falls through the hole.")
+		return
+	_begin_stun(fallen)
+
+func _begin_stun(fallen: int) -> void:
+	_falling = false
+	_dying = false
+	_stunned = true
+	_stun_left = STUN_TIME
+	_set_stuck_hitbox(false)
+	_shaft = []
+	_column = -1
+	_floor = board.floor_number(board.feet_cell(get_feet_position()))
+	if direction.y != 0:
+		direction = Vector2i.LEFT if randi() % 2 == 0 else Vector2i.RIGHT
+	print("Crabby on ", _floor_name(), " falls ", fallen, " and is stunned.")
+
+func _tick_stun(delta: float) -> void:
+	_stun_left -= delta
+	if _stun_left > 0.0:
+		return
+	_stunned = false
+	print("Crabby on ", _floor_name(), " wakes and is dangerous again.")
+	var here := _cell_here()
+	if board.is_hole(here):
+		_hole = here
+		_begin_fall()
+		return
+	if board.is_partial_hole(here):
+		_hole = here
+		_begin_fill()
 
 # A hole he has already dropped through closes behind him.
 func _fill_passed_holes() -> void:
@@ -621,7 +685,6 @@ func splat_points() -> int:
 
 # Floors a knock-through fall must cover before this kind splats.
 # Rotten dies on any such fall. Golden and green override this.
-# The shared landing still splats every kind until the next pass.
 func floors_to_splat() -> int:
 	return 1
 
@@ -659,7 +722,7 @@ func _floor_name() -> String:
 
 func _on_area_entered(area: Area2D) -> void:
 	# Wedged, filling, or on the way down. The other apple still turns from his own bump.
-	if not _marching or _falling or _stuck or _filling or not area.is_in_group("crabby"):
+	if not _marching or _falling or _stuck or _filling or _stunned or not area.is_in_group("crabby"):
 		return
 	# Forced. He does not roll. Negating the direction flips whichever
 	# axis he is on: left/right on a floor, up/down on a ladder.

@@ -1,10 +1,10 @@
 # Crabby Apples feature guide
 
-This guide records the game as it stands, then the planned golden and green apples. Golden and green can spawn with their own pictures. Their tougher falls and smarter movement still wait for the later passes.
+This guide records the game as it stands, then the planned golden and green apples. Golden and green spawn with their own pictures, splat points, and fall distance. Golden also has a first line-of-sight chase. Green pursuit still waits.
 
 ## The game now
 
-Crabby Apples is a ladder-and-floor chase. The Shoveler digs holes, traps apples, and smashes them. A round is clear when every apple is gone. Level 1 has 4 rotten apples. Level 2 has 7. After the designed rounds, the player can keep going on random boards. The score carries until a death. Restart returns to level 1 with a score of 0.
+Crabby Apples is a ladder-and-floor chase. The Shoveler digs holes, traps apples, and smashes them. A round is clear when every apple is gone. Level 1 has one rotten apple, one golden apple, and one green apple, so a mixed round is easy to try. Level 2 has 4 rotten apples. Level 3 has 7. After the designed rounds, the player can keep going on random boards. The score carries until a death. Restart returns to level 1 with a score of 0.
 
 The board is 10 columns by 6 floors. Floor 0 is the ground floor. Columns run 0 to 9 from the left. Tiles are 32 by 32 pixels. Floors are brick, ladders, or the solid ground. Digging a brick goes floor, partial-1, partial-2, hole. The ground floor cannot be dug or smashed. A ladder shaft runs from a ladder top down through zero or more ladder middles to a ladder bottom.
 
@@ -12,13 +12,13 @@ The Shoveler walks at 20 pixels per second, climbs at that same pace, and falls 
 
 Dig and smash line him up on the tile beside the work, then swing the shovel. Each scoop is one 0.6 second beat. A hole has grass lips 7 pixels wide. The open gap is 18 pixels. He can stand on a lip. Walking into the gap starts a fall, unless a stuck apple is in that hole.
 
-The Shoveler dies when his collision box meets a dangerous apple's body. The body box is the 18 by 12 pixel band of the apple, not the stem or the legs. Stuck, escaping, falling, and dying apples are harmless. If he falls onto a dangerous apple, that apple turns its mouth up and eats him. A stuck or escaping apple in the hole below him can catch the fall. Landing on it smashes it through. Digging beside a stuck apple lets that apple climb out at once.
+The Shoveler dies when his collision box meets a dangerous apple's body. The body box is the 18 by 12 pixel band of the apple, not the stem or the legs. Stuck, escaping, falling, dying, and stunned apples are harmless. If he falls onto a dangerous apple, that apple turns its mouth up and eats him. A stuck or escaping apple in the hole below him can catch the fall. Landing on it smashes it through. Digging beside a stuck apple lets that apple climb out at once.
 
 His collision box is 16 by 25, centered, with the bottom 4 pixels above his feet. That keeps a smash stand beside a hole clear of a stuck apple.
 
 ## What every apple does today
 
-Rotten, golden, and green apples can spawn. The level editor already offers all three kinds. Until the later passes, golden and green still wander and splat like rotten. They wear their own wriggle and splat frames, and a splat pays that kind's points.
+Rotten, golden, and green apples can spawn. The level editor already offers all three kinds. Golden and green wear their own wriggle and splat frames, pay their own splat points, and need a longer knock-through fall before they die. Rotten and green still wander with the random movement strategy. Golden wanders until it sees the Shoveler, then holds a straight chase.
 
 An apple waits on its start cell until the Shoveler moves. It walks and climbs at the Shoveler's pace, 20 pixels per second, and drops at 40. The node origin is the center of the feet. The sprite sits above that point. Walking uses a wriggle loop of two frames. Death uses a two-frame splat, then the apple is removed.
 
@@ -28,13 +28,13 @@ A hole is not a choice. The apple walks to the hole's middle and drops. It stops
 
 Partial-1 and partial-2 stop an apple. It fills one scoop per shovel beat, then keeps the same direction. If the brick opens into a hole while it is filling, it drops in.
 
-Smash is the kill. Three smashes fill the hole. On the third, a stuck apple is knocked through. It falls until a solid floor or a stuck apple below. A smashed apple falls through open holes on the way down. Landing on a stuck apple knocks that apple through too. Each apple-to-apple hit adds 5 chain points, whatever kinds are involved. A rotten splat is worth 10. Clearing the round adds 20. Holes the dying apple has already passed close behind it.
+Smash is the kill. Three smashes fill the hole. On the third, a stuck apple is knocked through. It falls until a solid floor or a stuck apple below. A smashed apple falls through open holes on the way down. Landing on a stuck apple knocks that apple through too. Each apple-to-apple hit adds 5 chain points, whatever kinds are involved. A splat pays by kind: rotten 10, golden 20, green 40. Clearing the round adds 20. Holes the dying apple has already passed close behind it.
 
-A rotten apple splats after that knock-through fall, including a fall of one floor.
+A rotten apple splats after that knock-through fall, including a fall of one floor. A golden apple splats only after a fall of two or more floors. A green apple splats only after a fall of three or more floors. A golden or green apple that survives is stunned for about 1 second, harmless, then fills a partial hole or walks on brick or the ground floor.
 
 ## How the kinds share code
 
-One shared Crabby body holds walking, climbing, holes, filling, smash, chain, and bumps. Each kind is an inherited scene with its own pictures and script. Movement is a strategy the apple adopts. Rotten uses the random strategy. Golden and green still use that same random strategy until their own strategies are written. Kind scripts hold splat points and the fall distance needed to die. Spawn picks the scene from the level's apple kind.
+One shared Crabby body holds walking, climbing, holes, filling, smash, chain, and bumps. Each kind is an inherited scene with its own pictures and script. Movement is a strategy the apple adopts. Rotten uses the random strategy. Golden uses the line-of-sight strategy. Green still uses the random strategy until pursuit is written. Kind scripts hold splat points and the fall distance needed to die. Spawn picks the scene from the level's apple kind.
 
 The logic that differs stays in those kind scripts and movement strategies. Shared apple life stays on the Crabby body.
 
@@ -71,7 +71,9 @@ Golden is tougher. A knock-through fall of one floor does not splat it. A fall o
 
 A surviving golden apple never lands in a hole. It passes through an open hole and keeps falling. On a partial hole it fills the brick the usual way. On brick or the ground floor it walks. After the landing it is stunned for about 1 second. During that stun it is harmless, which gives the Shoveler extra time to escape. Then it turns dangerous and resumes its own movement strategy.
 
-Golden uses the random walk until it sees the Shoveler. Sight is horizontal or vertical. If golden and the Shoveler are on the same floor and golden is walking toward him, golden sees him, even when other apples, ladders, holes, or other tiles sit between them. The same idea applies on a ladder. Once golden has that sight, it heads straight to the Shoveler and stops rolling a new choice at every ladder and every floor crossing. Finer sight cases wait until implementation, one scenario at a time.
+Golden uses the random walk until it sees the Shoveler. Sight is horizontal or vertical. If golden and the Shoveler are on the same floor and golden is walking toward him, golden sees him, even when other apples, ladders, holes, or other tiles sit between them. The same idea applies on a ladder: if golden is climbing and the Shoveler is ahead on that same ladder, golden sees him. Once golden has that sight, it heads straight to the Shoveler and stops rolling a new choice at every ladder and every floor crossing. Sight ends when the Shoveler leaves that floor, or leaves that ladder for the next column. Golden then returns to the random walk until it spots him again.
+
+At a ladder or a floor crossing, golden can also look the other way. Walking past a ladder, golden looks up and down. If the Shoveler is standing on that ladder, golden climbs toward him. Climbing past a floor, golden looks left and right. If the Shoveler is standing on that floor, golden steps off toward him. Finer sight cases wait until later, one scenario at a time.
 
 A bump treats golden the same way it treats every other apple: the apple turns around. That turn disrupts golden's smarter strategy for a moment, so golden loses ground. After that moment, golden resumes its own strategy. The delay will be chosen during implementation. The bump does not change walking speed.
 
@@ -105,16 +107,16 @@ Every kind bumps the same way. A bump turns the apple around.
 
 ## Left for later
 
-Levels stay as they are for this pass. More levels, with a mix of apple kinds, will be built by hand when the time is right.
+Level 1 is the mixed test round. Later designed rounds can stay as they are while golden and green take shape.
 
 Help, an about page, and a backing story wait for a later polishing pass. The first job is to get golden and green working.
 
-Golden and green spawn with their pictures. The finer movement cases for golden sight and green pursuit get worked through during implementation.
+Golden and green spawn with their pictures and splat rules. Golden has the straight chase and the look at a ladder or floor crossing. The finer golden sight cases and green pursuit get worked through during implementation.
 
 ## Suggested build order
 
 1. Spawn golden and green with their own wriggle and splat frames.
 2. Give each kind its fall distance, short-fall survival, 1 second stun, and return to danger.
-3. Add golden line-of-sight chase and green pursuit, trying the detailed cases as they appear.
-4. Keep levels and help unchanged for now.
-5. Play smash, short falls, mixed chains, scoring, bumps, and a restart.
+3. Add golden line-of-sight chase and green pursuit, trying the detailed cases as they appear. Golden holds course while the Shoveler stays on that floor or ladder, and can turn at a crossing when it spots him the other way.
+4. Play smash, short falls, mixed chains, scoring, bumps, and a restart.
+5. Polish help and later levels when the three kinds play well.

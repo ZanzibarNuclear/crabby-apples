@@ -2,7 +2,7 @@ class_name GreenCrabby
 extends Crabby
 
 # Green still wanders with the random strategy. Pursuit comes later.
-# Fall distance and the short-fall stun also wait for the next pass.
+# A knock-through of one or two floors stuns him. Three or more splat him.
 func splat_points() -> int:
 	return 40
 
