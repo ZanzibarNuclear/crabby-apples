@@ -30,6 +30,8 @@ var _offering_random := false
 func _ready() -> void:
 	$Shoveler.started.connect(_on_shoveler_started)
 	$Shoveler.caught.connect(_on_shoveler_caught)
+	$Shoveler.dig_began.connect(_on_shoveler_dig_began)
+	$Shoveler.smash_began.connect(_on_shoveler_smash_began)
 	ui.restart_confirmed.connect(_on_restart_confirmed)
 	ui.restart_canceled.connect(_on_restart_canceled)
 	ui.random_confirmed.connect(_on_random_confirmed)
@@ -286,11 +288,28 @@ func _misses_everyone(apple: Area2D, feet: Vector2, blocked: Array[Node2D]) -> b
 func _cell_ahead() -> Vector2i:
 	return board.target_cell($Shoveler.get_feet_position(), $Shoveler.direction)
 
-func _on_shoveler_dig() -> void:
+func _on_shoveler_dig_began() -> void:
 	if _round_over:
 		return
 	dig_sound.play()
+
+func _on_shoveler_dig() -> void:
+	if _round_over:
+		return
 	board.dig_step(_cell_ahead())
+
+func _on_shoveler_smash_began() -> void:
+	if _round_over:
+		return
+	var cell := _cell_ahead()
+	for apple in get_tree().get_nodes_in_group("crabby"):
+		if apple.is_escaping() and apple.hole_cell() == cell:
+			return
+	# Filling an empty hole is still a shovel in dirt. A stuck apple takes the hit.
+	if _stuck_apple_in(cell) != null:
+		smash_sound.play()
+	else:
+		dig_sound.play()
 
 func _on_shoveler_smash() -> void:
 	if _round_over:
@@ -302,11 +321,6 @@ func _on_shoveler_smash() -> void:
 	var stuck := _stuck_apple_in(cell)
 	if not board.fill_step(cell):
 		return
-	# Filling an empty hole is still a shovel in dirt. A stuck apple takes the hit.
-	if stuck != null:
-		smash_sound.play()
-	else:
-		dig_sound.play()
 	# The apple stays put until the third swing puts the floor back.
 	if board.is_hole(cell) or board.is_partial_hole(cell):
 		return

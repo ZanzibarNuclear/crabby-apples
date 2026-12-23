@@ -2,6 +2,9 @@ extends Area2D
 
 signal smash
 signal dig
+# The swing is about to start. Sound plays on this, before the animation.
+signal smash_began
+signal dig_began
 # First move in any direction. The apples wait for this.
 signal started
 # A Crabby hitbox met his. The round is over.
@@ -569,8 +572,16 @@ func _start_shovel(shovel_signal: Signal, steps: int) -> void:
 	_shovel_signal = shovel_signal
 	_scoops_left = steps
 	speed = 0
+	_begin_swing()
 	_animation.play("shovel")
 	$ShovelTimer.start()
+
+# Sound first, then the shovel picture. Each scoop gets its own swing.
+func _begin_swing() -> void:
+	if _lineup_opening:
+		dig_began.emit()
+	else:
+		smash_began.emit()
 
 func _show_pose(anim_name: String) -> void:
 	if _animation.animation != anim_name:
@@ -592,6 +603,7 @@ func _on_shovel_timer_timeout():
 	_shovel_signal.emit()
 	_scoops_left -= 1
 	if _scoops_left > 0:
+		_begin_swing()
 		return
 	_stop_shovel()
 	print("Rest your weary shovel, Shovel Man.")
