@@ -7,10 +7,11 @@ const CHAIN_POINTS := 5
 const CLEAR_POINTS := 20
 # Hold the cleared board so the fanfare and the win can land.
 const CLEAR_PAUSE := 5.0
+const START_LIVES := 3
 
 # The round that is playing. 1 is the first. Clear it without dying and the
 # next designed round starts. After the last one, the player can keep going
-# on random rolls. The score carries until a death.
+# on random rolls. The score carries until the last life is gone.
 @export var level_number: int = 1
 @export var levels: GameLevels
 
@@ -26,6 +27,7 @@ const CLEAR_PAUSE := 5.0
 @onready var tada_sound = $TadaSound
 
 var score := 0
+var lives := START_LIVES
 var _round_over := false
 var _restarting := false
 # Past the designed rounds. Each clear rolls random_level again.
@@ -50,6 +52,7 @@ func _ready() -> void:
 	ui.quit_canceled.connect(_on_quit_canceled)
 	ui.set_level(level_number)
 	ui.set_score(score)
+	ui.set_lives(lives)
 	camera.play_area = ui.play_area()
 	camera.fit_board()
 	_place_shoveler()
@@ -61,10 +64,15 @@ func _on_shoveler_started() -> void:
 
 func _on_shoveler_caught() -> void:
 	_round_over = true
+	lives = maxi(lives - 1, 0)
+	ui.set_lives(lives)
 	clank_sound.play()
 	for apple in get_tree().get_nodes_in_group("crabby"):
 		apple.halt()
-	ui.show_outcome(false)
+	if lives > 0:
+		ui.show_retry()
+	else:
+		ui.show_outcome(false)
 
 func _on_shoveler_landed() -> void:
 	if _round_over:
@@ -92,12 +100,16 @@ func _on_quit_confirmed() -> void:
 func _on_quit_canceled() -> void:
 	get_tree().paused = false
 
-# P in the middle of a round asks first. After a win or a death it starts over.
+# P in the middle of a round asks first. After a death with lives left it retries
+# that level. After a win or the last life it starts over.
 func _on_replay_pressed() -> void:
 	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit():
 		return
 	if _round_over:
-		_restart()
+		if $Shoveler.is_dead() and lives > 0:
+			_retry_level()
+		else:
+			_restart()
 		return
 	get_tree().paused = true
 	ui.ask_restart()
@@ -121,6 +133,7 @@ func _restart() -> void:
 		apple.queue_free()
 	await get_tree().process_frame
 	score = 0
+	lives = START_LIVES
 	level_number = 1
 	_round_over = false
 	_random_run = false
@@ -131,8 +144,34 @@ func _restart() -> void:
 	$Shoveler.reset_round()
 	ui.set_level(level_number)
 	ui.set_score(score)
+	ui.set_lives(lives)
 	ui.show_opening()
 	print("Oh no. The place is crawling with mutant rotten apples. Dig some holes!")
+	_spawn_apples()
+	_restarting = false
+
+# Same round, same score, one fewer life. The board starts clean again.
+func _retry_level() -> void:
+	if _restarting:
+		return
+	_restarting = true
+	_savoring = false
+	_savor_id += 1
+	get_tree().paused = false
+	ui.hide_help()
+	for apple in get_tree().get_nodes_in_group("crabby"):
+		apple.queue_free()
+	await get_tree().process_frame
+	_round_over = false
+	_offering_random = false
+	board.restore_opening()
+	_place_shoveler()
+	$Shoveler.reset_round()
+	ui.set_level(level_number)
+	ui.set_score(score)
+	ui.set_lives(lives)
+	ui.show_opening()
+	print("Try that level again.")
 	_spawn_apples()
 	_restarting = false
 
@@ -159,6 +198,8 @@ func _check_level_clear() -> void:
 	_savor_id += 1
 	var savor_id := _savor_id
 	_add_score(CLEAR_POINTS)
+	lives = mini(START_LIVES, lives + 1)
+	ui.set_lives(lives)
 	tada_sound.play()
 	ui.show_clear()
 	get_tree().paused = true

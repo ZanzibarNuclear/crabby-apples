@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const OPENING_MESSAGE := "Watch out! Apples are on the loose!!"
+const RETRY_MESSAGE := "You died. Try again? (p)"
 const DIED_MESSAGE := "You died. Play again? (p)"
 const WON_MESSAGE := "You won! Play again? (p)"
 const CLEAR_MESSAGE := "Level clear!"
@@ -14,6 +15,10 @@ signal quit_canceled
 
 @onready var _level: Label = $Frame/TopBar/Stats/Level
 @onready var _score: Label = $Frame/TopBar/Stats/Score
+@onready var _spare_lives: Array[TextureRect] = [
+	$Frame/TopBar/Stats/Lives/Spare1,
+	$Frame/TopBar/Stats/Lives/Spare2,
+]
 @onready var _message: Label = $Frame/BottomBar/Message
 @onready var _help_button: Button = $Frame/BottomBar/HelpButton
 @onready var _controls: AcceptDialog = $ControlsHelp
@@ -44,8 +49,17 @@ func set_level(number: int) -> void:
 func set_score(points: int) -> void:
 	_score.text = "Score %d" % points
 
+# The shoveler on the board is one life. The frame shows only the spares.
+func set_lives(lives: int) -> void:
+	var extras := maxi(lives - 1, 0)
+	for index in _spare_lives.size():
+		_spare_lives[index].visible = index < extras
+
 func set_message(text: String) -> void:
 	_message.text = text
+
+func show_retry() -> void:
+	set_message(RETRY_MESSAGE)
 
 func show_outcome(won: bool) -> void:
 	set_message(WON_MESSAGE if won else DIED_MESSAGE)
