@@ -15,7 +15,9 @@ const CLEAR_POINTS := 20
 @onready var board = $CrabbyGameBoard
 @onready var ui = $CrabbyUI
 @onready var camera = $CrabbyCamera
-@onready var splat = $SplatSoundEffect
+@onready var splat_sound = $SplatSound
+@onready var dig_sound = $DiggingSound
+@onready var smash_sound = $SmashingSound
 
 var score := 0
 var _round_over := false
@@ -102,7 +104,7 @@ func _add_score(points: int) -> void:
 
 func _on_apple_splatted(apple: Crabby) -> void:
 	_add_score(apple.splat_points())
-	splat.play()
+	splat_sound.play()
 
 func _on_apple_chained() -> void:
 	_add_score(CHAIN_POINTS)
@@ -287,6 +289,7 @@ func _cell_ahead() -> Vector2i:
 func _on_shoveler_dig() -> void:
 	if _round_over:
 		return
+	dig_sound.play()
 	board.dig_step(_cell_ahead())
 
 func _on_shoveler_smash() -> void:
@@ -296,11 +299,22 @@ func _on_shoveler_smash() -> void:
 	for apple in get_tree().get_nodes_in_group("crabby"):
 		if apple.is_escaping() and apple.hole_cell() == cell:
 			return
+	var stuck := _stuck_apple_in(cell)
 	if not board.fill_step(cell):
 		return
+	# Filling an empty hole is still a shovel in dirt. A stuck apple takes the hit.
+	if stuck != null:
+		smash_sound.play()
+	else:
+		dig_sound.play()
 	# The apple stays put until the third swing puts the floor back.
 	if board.is_hole(cell) or board.is_partial_hole(cell):
 		return
+	if stuck != null:
+		stuck.smash_through()
+
+func _stuck_apple_in(cell: Vector2i) -> Area2D:
 	for apple in get_tree().get_nodes_in_group("crabby"):
 		if apple.is_stuck() and apple.hole_cell() == cell:
-			apple.smash_through()
+			return apple
+	return null

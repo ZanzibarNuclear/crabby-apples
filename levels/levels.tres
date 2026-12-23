@@ -9,6 +9,29 @@ resource_name = "Random"
 script = ExtResource("2_level")
 placement = 1
 
+[sub_resource type="Resource" id="Resource_bemuj"]
+script = ExtResource("3_apple")
+floor_number = 1
+column = 3
+
+[sub_resource type="Resource" id="Resource_ndr4w"]
+script = ExtResource("3_apple")
+floor_number = 3
+column = 8
+facing = 1
+
+[sub_resource type="Resource" id="Resource_3sqlm"]
+script = ExtResource("3_apple")
+floor_number = 5
+
+[sub_resource type="Resource" id="Resource_fepva"]
+resource_name = "Level 1"
+script = ExtResource("2_level")
+shoveler_floor = 0
+shoveler_column = 6
+apples = Array[ExtResource("3_apple")]([SubResource("Resource_bemuj"), SubResource("Resource_ndr4w"), SubResource("Resource_3sqlm")])
+metadata/_custom_type_script = "uid://c1k16bm6bdeew"
+
 [sub_resource type="Resource" id="Apple_1a"]
 resource_name = "rotten, floor 5, column 5, right"
 script = ExtResource("3_apple")
@@ -40,34 +63,9 @@ floor_number = 4
 column = 8
 
 [sub_resource type="Resource" id="Level_1"]
-resource_name = "Level 1"
-script = ExtResource("2_level")
-apples = Array[ExtResource("3_apple")]([SubResource("Apple_1a"), SubResource("Apple_1b"), SubResource("Apple_1c"), SubResource("Apple_1d"), SubResource("Resource_fm4ip")])
-
-[sub_resource type="Resource" id="Resource_gx507"]
-script = ExtResource("3_apple")
-column = 3
-
-[sub_resource type="Resource" id="Resource_vwcew"]
-script = ExtResource("3_apple")
-kind = 1
-floor_number = 2
-column = 5
-facing = 1
-
-[sub_resource type="Resource" id="Resource_0fkla"]
-script = ExtResource("3_apple")
-kind = 2
-floor_number = 3
-column = 8
-
-[sub_resource type="Resource" id="Resource_oetrs"]
 resource_name = "Level 2"
 script = ExtResource("2_level")
-shoveler_floor = 4
-shoveler_column = 3
-apples = Array[ExtResource("3_apple")]([SubResource("Resource_gx507"), SubResource("Resource_vwcew"), SubResource("Resource_0fkla")])
-metadata/_custom_type_script = "uid://c1k16bm6bdeew"
+apples = Array[ExtResource("3_apple")]([SubResource("Apple_1a"), SubResource("Apple_1b"), SubResource("Apple_1c"), SubResource("Apple_1d"), SubResource("Resource_fm4ip")])
 
 [sub_resource type="Resource" id="Apple_2a"]
 resource_name = "rotten, floor 4, column 1, left"
@@ -119,32 +117,68 @@ resource_name = "Level 3"
 script = ExtResource("2_level")
 apples = Array[ExtResource("3_apple")]([SubResource("Apple_2a"), SubResource("Apple_2b"), SubResource("Apple_2c"), SubResource("Apple_2d"), SubResource("Apple_2e"), SubResource("Apple_2f"), SubResource("Apple_2g")])
 
+[sub_resource type="Resource" id="Resource_gx507"]
+script = ExtResource("3_apple")
+column = 3
+
+[sub_resource type="Resource" id="Resource_vwcew"]
+script = ExtResource("3_apple")
+floor_number = 2
+column = 5
+facing = 1
+
+[sub_resource type="Resource" id="Resource_0fkla"]
+script = ExtResource("3_apple")
+kind = 1
+floor_number = 3
+column = 8
+
+[sub_resource type="Resource" id="Resource_oetrs"]
+resource_name = "Level 4"
+script = ExtResource("2_level")
+shoveler_floor = 4
+shoveler_column = 3
+apples = Array[ExtResource("3_apple")]([SubResource("Resource_gx507"), SubResource("Resource_vwcew"), SubResource("Resource_0fkla")])
+metadata/_custom_type_script = "uid://c1k16bm6bdeew"
+
 [sub_resource type="Resource" id="Resource_vhg5i"]
 script = ExtResource("3_apple")
-kind = 2
+kind = 1
 floor_number = 2
 column = 8
 facing = 1
 
 [sub_resource type="Resource" id="Resource_nnsyu"]
 script = ExtResource("3_apple")
-kind = 2
+kind = 1
 floor_number = 3
 column = 4
 
 [sub_resource type="Resource" id="Resource_xqkxb"]
 script = ExtResource("3_apple")
-kind = 2
+kind = 1
 floor_number = 5
 
 [sub_resource type="Resource" id="Resource_kyj5j"]
-resource_name = "Level 4"
+resource_name = "Level 5"
 script = ExtResource("2_level")
 shoveler_column = 2
 apples = Array[ExtResource("3_apple")]([SubResource("Resource_vhg5i"), SubResource("Resource_nnsyu"), SubResource("Resource_xqkxb")])
 metadata/_custom_type_script = "uid://c1k16bm6bdeew"
 
+[sub_resource type="Resource" id="Resource_jqnte"]
+script = ExtResource("3_apple")
+kind = 2
+floor_number = 5
+
+[sub_resource type="Resource" id="Resource_eamru"]
+resource_name = "Level 6"
+script = ExtResource("2_level")
+shoveler_column = 8
+apples = Array[ExtResource("3_apple")]([SubResource("Resource_jqnte")])
+metadata/_custom_type_script = "uid://c1k16bm6bdeew"
+
 [resource]
 script = ExtResource("1_game")
-rounds = Array[ExtResource("2_level")]([SubResource("Level_1"), SubResource("Resource_oetrs"), SubResource("Level_2"), SubResource("Resource_kyj5j")])
+rounds = Array[ExtResource("2_level")]([SubResource("Resource_fepva"), SubResource("Level_1"), SubResource("Level_2"), SubResource("Resource_oetrs"), SubResource("Resource_kyj5j"), SubResource("Resource_eamru")])
 random_level = SubResource("Level_random")
