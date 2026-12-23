@@ -196,6 +196,10 @@ func _walk(delta: float) -> void:
 
 	if _climbing or speed == 0 or direction.y != 0:
 		return
+	# A hitch can hand him a frame with no time in it. Standing still then
+	# is not a wall, so keep the walk going.
+	if is_zero_approx(delta):
+		return
 
 	_show_pose("carry")
 	var feet := get_feet_position()
@@ -217,7 +221,8 @@ func _walk(delta: float) -> void:
 	var from_x := position.x
 	position += step
 	_keep_inside_board()
-	if is_equal_approx(position.x, from_x):
+	# Only a real step that went nowhere means the board edge stopped him.
+	if not is_zero_approx(step.x) and is_equal_approx(position.x, from_x):
 		speed = 0
 		_climb_intent = Vector2i.ZERO
 		return
