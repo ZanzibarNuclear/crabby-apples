@@ -12,6 +12,7 @@
 [ext_resource type="AudioStream" uid="uid://ch41cvl5t7nut" path="res://art/sounds/ooph.wav" id="9_ooph"]
 [ext_resource type="AudioStream" uid="uid://bdorn3q4ekhdc" path="res://art/sounds/clank.wav" id="10_clank"]
 [ext_resource type="AudioStream" uid="uid://h6elh4ryl2d4" path="res://art/sounds/tada.wav" id="11_tada"]
+[ext_resource type="AudioStream" uid="uid://dg0eu2mxxe07p" path="res://art/sounds/Crabby_Apples_Theme_Song.mp3" id="13_jl6ye"]
 
 [node name="CrabbyApples" type="Node2D" unique_id=212941764]
 script = ExtResource("1_rikmj")
@@ -30,6 +31,11 @@ board = NodePath("../CrabbyGameBoard")
 script = ExtResource("5_camera")
 board = NodePath("../CrabbyGameBoard/GameBoardTiles")
 play_area = NodePath("../CrabbyUI/Frame/PlayArea")
+
+[node name="ThemeSong" type="AudioStreamPlayer" parent="." unique_id=223519897]
+stream = ExtResource("13_jl6ye")
+autoplay = true
+parameters/looping = true
 
 [node name="DiggingSound" type="AudioStreamPlayer" parent="." unique_id=1840668222]
 process_mode = 3

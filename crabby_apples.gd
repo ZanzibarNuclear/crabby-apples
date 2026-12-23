@@ -17,6 +17,7 @@ const CLEAR_PAUSE := 5.0
 @onready var board = $CrabbyGameBoard
 @onready var ui = $CrabbyUI
 @onready var camera = $CrabbyCamera
+@onready var theme_music = $ThemeSong
 @onready var splat_sound = $SplatSound
 @onready var dig_sound = $DiggingSound
 @onready var smash_sound = $SmashingSound
