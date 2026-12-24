@@ -2,10 +2,15 @@ extends Area2D
 
 signal smash
 signal dig
+# The swing is about to start. Sound plays on this, before the animation.
+signal smash_began
+signal dig_began
 # First move in any direction. The apples wait for this.
 signal started
 # A Crabby hitbox met his. The round is over.
 signal caught
+# Feet hit the floor after a fall. The knee-bend pose starts here.
+signal landed
 
 const NORMAL_SPEED = 20.0
 # A scooped floor still holds him, but he picks his way across it.
@@ -191,6 +196,10 @@ func _walk(delta: float) -> void:
 
 	if _climbing or speed == 0 or direction.y != 0:
 		return
+	# A hitch can hand him a frame with no time in it. Standing still then
+	# is not a wall, so keep the walk going.
+	if is_zero_approx(delta):
+		return
 
 	_show_pose("carry")
 	var feet := get_feet_position()
@@ -212,7 +221,8 @@ func _walk(delta: float) -> void:
 	var from_x := position.x
 	position += step
 	_keep_inside_board()
-	if is_equal_approx(position.x, from_x):
+	# Only a real step that went nowhere means the board edge stopped him.
+	if not is_zero_approx(step.x) and is_equal_approx(position.x, from_x):
 		speed = 0
 		_climb_intent = Vector2i.ZERO
 		return
@@ -301,6 +311,7 @@ func _start_landing() -> void:
 	var frames: SpriteFrames = _animation.sprite_frames
 	_land_left = frames.get_frame_duration("fall", 1) / frames.get_animation_speed("fall")
 	_hold_fall_frame(1)
+	landed.emit()
 	print("Ooof.")
 
 func _tick_landing(delta: float) -> void:
@@ -569,8 +580,16 @@ func _start_shovel(shovel_signal: Signal, steps: int) -> void:
 	_shovel_signal = shovel_signal
 	_scoops_left = steps
 	speed = 0
+	_begin_swing()
 	_animation.play("shovel")
 	$ShovelTimer.start()
+
+# Sound first, then the shovel picture. Each scoop gets its own swing.
+func _begin_swing() -> void:
+	if _lineup_opening:
+		dig_began.emit()
+	else:
+		smash_began.emit()
 
 func _show_pose(anim_name: String) -> void:
 	if _animation.animation != anim_name:
@@ -592,6 +611,7 @@ func _on_shovel_timer_timeout():
 	_shovel_signal.emit()
 	_scoops_left -= 1
 	if _scoops_left > 0:
+		_begin_swing()
 		return
 	_stop_shovel()
 	print("Rest your weary shovel, Shovel Man.")

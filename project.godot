@@ -21,7 +21,9 @@ config/icon="uid://c247lvgvwejt8"
 window/size/viewport_width=1010
 window/size/viewport_height=658
 window/size/initial_position_type=0
-window/stretch/mode="canvas_items"
+window/size/window_width_override=2020
+window/size/window_height_override=1316
+window/stretch/mode="viewport"
 window/stretch/scale_mode="integer"
 
 [editor_plugins]
@@ -130,6 +132,27 @@ replay={
 "physical_keycode": 80,
 "key_label": 0,
 "unicode": 112,
+"location": 0,
+"echo": false,
+"script": null
+)]
+}
+quit={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,
+"resource_local_to_scene": false,
+"resource_name": "",
+"device": -1,
+"window_id": 0,
+"alt_pressed": false,
+"shift_pressed": false,
+"ctrl_pressed": false,
+"meta_pressed": false,
+"pressed": false,
+"keycode": 0,
+"physical_keycode": 81,
+"key_label": 0,
+"unicode": 113,
 "location": 0,
 "echo": false,
 "script": null

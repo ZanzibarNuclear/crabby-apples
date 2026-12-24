@@ -6,6 +6,13 @@
 [ext_resource type="Resource" uid="uid://dq37d64dhaam4" path="res://levels/levels.tres" id="3_levels"]
 [ext_resource type="PackedScene" uid="uid://we5utm2x27wl" path="res://crabby_ui.tscn" id="4_ui"]
 [ext_resource type="Script" uid="uid://fh5jg303ausk" path="res://crabby_camera.gd" id="5_camera"]
+[ext_resource type="AudioStream" uid="uid://cosxjkuyqy7xk" path="res://art/sounds/dig.wav" id="7_bpm7x"]
+[ext_resource type="AudioStream" uid="uid://dcne6et4iierd" path="res://art/sounds/splat.wav" id="7_vkrlo"]
+[ext_resource type="AudioStream" uid="uid://bjwf0y3o4gv5c" path="res://art/sounds/smash.wav" id="8_op22o"]
+[ext_resource type="AudioStream" uid="uid://ch41cvl5t7nut" path="res://art/sounds/ooph.wav" id="9_ooph"]
+[ext_resource type="AudioStream" uid="uid://bdorn3q4ekhdc" path="res://art/sounds/clank.wav" id="10_clank"]
+[ext_resource type="AudioStream" uid="uid://h6elh4ryl2d4" path="res://art/sounds/tada.wav" id="11_tada"]
+[ext_resource type="AudioStream" uid="uid://dg0eu2mxxe07p" path="res://art/sounds/Crabby_Apples_Theme_Song.mp3" id="13_jl6ye"]
 
 [node name="CrabbyApples" type="Node2D" unique_id=212941764]
 script = ExtResource("1_rikmj")
@@ -20,10 +27,39 @@ board = NodePath("../CrabbyGameBoard")
 
 [node name="CrabbyUI" parent="." unique_id=366751820 instance=ExtResource("4_ui")]
 
-[node name="CrabbyCamera" type="Camera2D" parent="." node_paths=PackedStringArray("board", "play_area")]
+[node name="CrabbyCamera" type="Camera2D" parent="." unique_id=1209492349 node_paths=PackedStringArray("board", "play_area")]
 script = ExtResource("5_camera")
 board = NodePath("../CrabbyGameBoard/GameBoardTiles")
 play_area = NodePath("../CrabbyUI/Frame/PlayArea")
+
+[node name="ThemeSong" type="AudioStreamPlayer" parent="." unique_id=223519897]
+stream = ExtResource("13_jl6ye")
+autoplay = true
+parameters/looping = true
+
+[node name="DiggingSound" type="AudioStreamPlayer" parent="." unique_id=1840668222]
+process_mode = 3
+stream = ExtResource("7_bpm7x")
+
+[node name="SmashingSound" type="AudioStreamPlayer" parent="." unique_id=1755502502]
+process_mode = 3
+stream = ExtResource("8_op22o")
+
+[node name="SplatSound" type="AudioStreamPlayer" parent="." unique_id=1856982870]
+process_mode = 3
+stream = ExtResource("7_vkrlo")
+
+[node name="OophSound" type="AudioStreamPlayer" parent="." unique_id=1856982871]
+process_mode = 3
+stream = ExtResource("9_ooph")
+
+[node name="ClankSound" type="AudioStreamPlayer" parent="." unique_id=1856982872]
+process_mode = 3
+stream = ExtResource("10_clank")
+
+[node name="TadaSound" type="AudioStreamPlayer" parent="." unique_id=1856982873]
+process_mode = 3
+stream = ExtResource("11_tada")
 
 [connection signal="dig" from="Shoveler" to="." method="_on_shoveler_dig"]
 [connection signal="smash" from="Shoveler" to="." method="_on_shoveler_smash"]
