@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dibi7efib62cw"
-path="res://.godot/imported/crabby_spritesheet.png-6e9a9c31c9276a3500e151b4b45e521c.ctex"
+uid="uid://8bci4uw0uced"
+path="res://.godot/imported/rotten-apple4.png-174f2df7d97c352b7233bf95afd2db2f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/apple-panic/crabby_spritesheet.png"
-dest_files=["res://.godot/imported/crabby_spritesheet.png-6e9a9c31c9276a3500e151b4b45e521c.ctex"]
+source_file="res://art/2d/rotten-apple4.png"
+dest_files=["res://.godot/imported/rotten-apple4.png-174f2df7d97c352b7233bf95afd2db2f.ctex"]
 
 [params]
 

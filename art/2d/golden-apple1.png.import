@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d18mjenapmc2c"
-path="res://.godot/imported/shovel-resting.png-fcefac5cb913f263ef7ff2ea105f88d4.ctex"
+uid="uid://dgbbhj5mpxuen"
+path="res://.godot/imported/golden-apple1.png-5049c2eb154dd62a35124b39a8d70ab8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/apple-panic/shovel-resting.png"
-dest_files=["res://.godot/imported/shovel-resting.png-fcefac5cb913f263ef7ff2ea105f88d4.ctex"]
+source_file="res://art/2d/golden-apple1.png"
+dest_files=["res://.godot/imported/golden-apple1.png-5049c2eb154dd62a35124b39a8d70ab8.ctex"]
 
 [params]
 

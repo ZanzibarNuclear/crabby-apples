@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bhteaq1yj3n55"
-path="res://.godot/imported/shovel-man-landing.png-7d85d5555796ec986e100c59e67c6ed3.ctex"
+uid="uid://cplv32g1bad44"
+path="res://.godot/imported/shovel-man-face-front.png-a7f0e9dfa956f212bd25cb9a3e2a9a9c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/apple-panic/shovel-man-landing.png"
-dest_files=["res://.godot/imported/shovel-man-landing.png-7d85d5555796ec986e100c59e67c6ed3.ctex"]
+source_file="res://art/2d/shovel-man-face-front.png"
+dest_files=["res://.godot/imported/shovel-man-face-front.png-a7f0e9dfa956f212bd25cb9a3e2a9a9c.ctex"]
 
 [params]
 

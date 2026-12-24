@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bq4yswfd34sip"
-path="res://.godot/imported/crabby-apples-title-concept.jpg-3052a43a12f847e1c3e41079634993c2.ctex"
+uid="uid://d18mjenapmc2c"
+path="res://.godot/imported/shovel-resting.png-5600bff08772f9022c8fb8aba0b00f02.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/apple-panic/crabby-apples-title-concept.jpg"
-dest_files=["res://.godot/imported/crabby-apples-title-concept.jpg-3052a43a12f847e1c3e41079634993c2.ctex"]
+source_file="res://art/2d/shovel-resting.png"
+dest_files=["res://.godot/imported/shovel-resting.png-5600bff08772f9022c8fb8aba0b00f02.ctex"]
 
 [params]
 

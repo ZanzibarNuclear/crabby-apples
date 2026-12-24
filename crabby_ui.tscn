@@ -7,7 +7,7 @@
 [ext_resource type="Texture2D" uid="uid://cxrsgr1xqjyuc" path="res://art/fonts/rye_arrow_right.svg" id="5_right"]
 [ext_resource type="Texture2D" uid="uid://cp17tdtbk4d5r" path="res://art/fonts/rye_arrow_up.svg" id="6_up"]
 [ext_resource type="Texture2D" uid="uid://iaajyces5evf" path="res://art/fonts/rye_arrow_down.svg" id="7_down"]
-[ext_resource type="Texture2D" uid="uid://cplv32g1bad44" path="res://art/apple-panic/shovel-man-face-front.png" id="8_face"]
+[ext_resource type="Texture2D" uid="uid://cplv32g1bad44" path="res://art/2d/shovel-man-face-front.png" id="8_face"]
 
 [sub_resource type="Theme" id="Theme_body"]
 default_font = ExtResource("2_hhtao")

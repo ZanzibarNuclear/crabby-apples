@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dm46rhj4mt888"
-path="res://.godot/imported/green-apple1.png-5d03b8bd02e3df20ea103565535be8c6.ctex"
+uid="uid://uvg0oh5bs58r"
+path="res://.godot/imported/shovel-man-climb-2.png-fbf6d8140285a74021ddf1735a060d70.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/apple-panic/green-apple1.png"
-dest_files=["res://.godot/imported/green-apple1.png-5d03b8bd02e3df20ea103565535be8c6.ctex"]
+source_file="res://art/2d/shovel-man-climb-2.png"
+dest_files=["res://.godot/imported/shovel-man-climb-2.png-fbf6d8140285a74021ddf1735a060d70.ctex"]
 
 [params]
 

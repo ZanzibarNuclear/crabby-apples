@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dgbbhj5mpxuen"
-path="res://.godot/imported/golden-apple1.png-640d741661d7069a85a6ac138378a17f.ctex"
+uid="uid://bq4yswfd34sip"
+path="res://.godot/imported/crabby-apples-title-concept.jpg-55da4dda28f6ebe540ac787e258a0ac3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/apple-panic/golden-apple1.png"
-dest_files=["res://.godot/imported/golden-apple1.png-640d741661d7069a85a6ac138378a17f.ctex"]
+source_file="res://art/2d/crabby-apples-title-concept.jpg"
+dest_files=["res://.godot/imported/crabby-apples-title-concept.jpg-55da4dda28f6ebe540ac787e258a0ac3.ctex"]
 
 [params]
 

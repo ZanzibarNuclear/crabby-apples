@@ -14,9 +14,9 @@ config/name="Crabby Apples"
 config/description="Mutant apples are invading. Only you can save humanity. Grab your shovel and smash them all."
 run/main_scene="uid://c136bwg716vd0"
 config/features=PackedStringArray("4.8", "Forward Plus")
-boot_splash/image="uid://bq4yswfd34sip"
+boot_splash/image="res://art/2d/crabby-apples-title-concept.png"
 config/icon="uid://c247lvgvwejt8"
-boot_splash/minimum_display_time=3
+boot_splash/minimum_display_time=3000
 
 [display]
 

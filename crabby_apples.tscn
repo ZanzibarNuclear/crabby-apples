@@ -3,7 +3,7 @@
 [ext_resource type="PackedScene" uid="uid://dihwhjy5iak2x" path="res://shoveler.tscn" id="1_m8dl5"]
 [ext_resource type="Script" uid="uid://dvgejv18ilwaq" path="res://crabby_apples.gd" id="1_rikmj"]
 [ext_resource type="PackedScene" uid="uid://bau8ewjhy708r" path="res://crabby_game_board.tscn" id="2_53pc0"]
-[ext_resource type="Resource" uid="uid://dq37d64dhaam4" path="res://levels/levels.tres" id="3_levels"]
+[ext_resource type="Resource" uid="uid://dq37d64dhaam4" path="res://levels.tres" id="3_levels"]
 [ext_resource type="PackedScene" uid="uid://we5utm2x27wl" path="res://crabby_ui.tscn" id="4_ui"]
 [ext_resource type="Script" uid="uid://fh5jg303ausk" path="res://crabby_camera.gd" id="5_camera"]
 [ext_resource type="AudioStream" uid="uid://cosxjkuyqy7xk" path="res://art/sounds/dig.wav" id="7_bpm7x"]

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cplv32g1bad44"
-path="res://.godot/imported/shovel-man-face-front.png-f230a31c9c86f4d0a259bfff16d31385.ctex"
+uid="uid://c4k5mibo6l8mg"
+path="res://.godot/imported/crabby-apples-title-concept.png-43c0fd71fb53bd556dd71ba834f8b255.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/apple-panic/shovel-man-face-front.png"
-dest_files=["res://.godot/imported/shovel-man-face-front.png-f230a31c9c86f4d0a259bfff16d31385.ctex"]
+source_file="res://art/2d/crabby-apples-title-concept.png"
+dest_files=["res://.godot/imported/crabby-apples-title-concept.png-43c0fd71fb53bd556dd71ba834f8b255.ctex"]
 
 [params]
 

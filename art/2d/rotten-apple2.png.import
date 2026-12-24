@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cd8bgkfyix0v0"
-path="res://.godot/imported/green-apple2.png-ca45c2ff38b40dddb91427c37a01f519.ctex"
+uid="uid://cm1ok3u7t6igw"
+path="res://.godot/imported/rotten-apple2.png-cee673891cf2c6624f4a8f03eb943215.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/apple-panic/green-apple2.png"
-dest_files=["res://.godot/imported/green-apple2.png-ca45c2ff38b40dddb91427c37a01f519.ctex"]
+source_file="res://art/2d/rotten-apple2.png"
+dest_files=["res://.godot/imported/rotten-apple2.png-cee673891cf2c6624f4a8f03eb943215.ctex"]
 
 [params]
 
