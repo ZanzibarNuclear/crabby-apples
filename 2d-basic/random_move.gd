@@ -1,5 +1,5 @@
-class_name RandomMove
-extends AppleMove
+class_name RandomMoveBasic2D
+extends AppleMoveBasic2D
 
 # Rotten's strategy. Every legal option is equally likely.
 func pick(_apple: Node, _point_kind: String, options: Array[int]) -> int:

@@ -1,4 +1,4 @@
-class_name Crabby
+class_name CrabbyBasic2D
 extends Area2D
 
 # Walks the floors and climbs ladders at the Shoveler's pace.
@@ -42,7 +42,7 @@ signal chained
 @export var wriggle_time := 10.0
 # The strategy that chooses at a ladder, a floor, or a wall.
 # Kind scripts can adopt a different strategy. Rotten keeps this random one.
-var move: AppleMove = RandomMove.new()
+var move: AppleMoveBasic2D = RandomMoveBasic2D.new()
 
 # The way he is going. Left and right stay on the floor.
 # Up and down stay on a ladder. A coin flip picks left or right.

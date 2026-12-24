@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bcmuf68wukemi"]
 
-[ext_resource type="PackedScene" uid="uid://bvwatpsiord25" path="res://crabby.tscn" id="1_base"]
-[ext_resource type="Script" uid="uid://b2fx80f2b0rdn" path="res://green_crabby.gd" id="2_script"]
+[ext_resource type="PackedScene" uid="uid://bvwatpsiord25" path="res://2d-basic/crabby.tscn" id="1_base"]
+[ext_resource type="Script" uid="uid://b2fx80f2b0rdn" path="res://2d-basic/green_crabby.gd" id="2_script"]
 [ext_resource type="Texture2D" uid="uid://dm46rhj4mt888" path="res://art/2d/green-apple1.png" id="3_walk1"]
 [ext_resource type="Texture2D" uid="uid://cd8bgkfyix0v0" path="res://art/2d/green-apple2.png" id="4_walk2"]
 [ext_resource type="Texture2D" uid="uid://cn8p2xidclhd5" path="res://art/2d/green-apple3.png" id="5_splat1"]

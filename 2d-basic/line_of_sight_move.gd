@@ -1,5 +1,5 @@
-class_name LineOfSightMove
-extends AppleMove
+class_name LineOfSightMoveBasic2D
+extends AppleMoveBasic2D
 
 # The apple wanders until it sees the Shoveler ahead on the same floor, or
 # ahead on the same ladder. Then it holds that direction and ignores
@@ -9,7 +9,7 @@ extends AppleMove
 # up and down a ladder, or left and right along a floor.
 const FLOOR_SLACK := 4.0
 
-var _random := RandomMove.new()
+var _random := RandomMoveBasic2D.new()
 var _focused := false
 
 func tick(apple: Node) -> void:
@@ -21,8 +21,8 @@ func tick(apple: Node) -> void:
 	_focused = sees
 
 func pick(apple: Node, point_kind: String, options: Array[int]) -> int:
-	if _focused and options.has(Crabby.Pick.STRAIGHT):
-		return Crabby.Pick.STRAIGHT
+	if _focused and options.has(CrabbyBasic2D.Pick.STRAIGHT):
+		return CrabbyBasic2D.Pick.STRAIGHT
 	var turn := _perpendicular_pick(apple, point_kind, options)
 	if turn >= 0:
 		return turn
@@ -47,12 +47,12 @@ func _look_along_ladder(apple: Node, shoveler: Node2D, options: Array[int]) -> i
 	if not _shoveler_on_shaft(apple, his):
 		return -1
 	var mine: Vector2 = apple.get_feet_position()
-	if his.y < mine.y - FLOOR_SLACK and options.has(Crabby.Pick.UP):
+	if his.y < mine.y - FLOOR_SLACK and options.has(CrabbyBasic2D.Pick.UP):
 		print("Crabby on ", apple._floor_name(), " looks up the ladder and climbs.")
-		return Crabby.Pick.UP
-	if his.y > mine.y + FLOOR_SLACK and options.has(Crabby.Pick.DOWN):
+		return CrabbyBasic2D.Pick.UP
+	if his.y > mine.y + FLOOR_SLACK and options.has(CrabbyBasic2D.Pick.DOWN):
 		print("Crabby on ", apple._floor_name(), " looks down the ladder and climbs.")
-		return Crabby.Pick.DOWN
+		return CrabbyBasic2D.Pick.DOWN
 	return -1
 
 func _look_along_floor(apple: Node, shoveler: Node2D, options: Array[int]) -> int:
@@ -60,12 +60,12 @@ func _look_along_floor(apple: Node, shoveler: Node2D, options: Array[int]) -> in
 	var his: Vector2 = shoveler.get_feet_position()
 	if not _on_same_floor(apple, mine, his):
 		return -1
-	if his.x < mine.x and options.has(Crabby.Pick.LEFT):
+	if his.x < mine.x and options.has(CrabbyBasic2D.Pick.LEFT):
 		print("Crabby on ", apple._floor_name(), " looks along the floor and goes left.")
-		return Crabby.Pick.LEFT
-	if his.x > mine.x and options.has(Crabby.Pick.RIGHT):
+		return CrabbyBasic2D.Pick.LEFT
+	if his.x > mine.x and options.has(CrabbyBasic2D.Pick.RIGHT):
 		print("Crabby on ", apple._floor_name(), " looks along the floor and goes right.")
-		return Crabby.Pick.RIGHT
+		return CrabbyBasic2D.Pick.RIGHT
 	return -1
 
 func _sees_shoveler(apple: Node) -> bool:

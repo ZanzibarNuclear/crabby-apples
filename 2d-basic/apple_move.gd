@@ -1,4 +1,4 @@
-class_name AppleMove
+class_name AppleMoveBasic2D
 extends RefCounted
 
 # A movement strategy picks one legal direction at a choice point.

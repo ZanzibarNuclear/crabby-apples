@@ -22,3 +22,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action("play_game_2"):
 		if active_level != 1:
 			load_level(1)
+	elif event.is_action("play_game_3"):
+		if active_level != 2:
+			load_level(2)

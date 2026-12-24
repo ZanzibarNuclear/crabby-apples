@@ -1,7 +1,7 @@
 [gd_scene format=4 uid="uid://bau8ewjhy708r"]
 
-[ext_resource type="TileSet" uid="uid://bao5qbi7lsbe0" path="res://crabby_tile_set.tres" id="1_1ruvq"]
-[ext_resource type="Script" uid="uid://dtcdl3uosfwbt" path="res://crabby_game_board.gd" id="1_6cbv4"]
+[ext_resource type="TileSet" uid="uid://bao5qbi7lsbe0" path="res://2d-basic/crabby_tile_set.tres" id="1_1ruvq"]
+[ext_resource type="Script" uid="uid://dtcdl3uosfwbt" path="res://2d-basic/crabby_game_board.gd" id="1_6cbv4"]
 
 [node name="CrabbyGameBoard" type="Node2D" unique_id=1561093118]
 script = ExtResource("1_6cbv4")

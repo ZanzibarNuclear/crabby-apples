@@ -1,6 +1,6 @@
 extends Node2D
 
-# Tile atlas, left to right on art/apple-panic/crabby_spritesheet.png.
+# Tile atlas, left to right on art/2d/crabby_spritesheet.png.
 # Ask these names for a location. The atlas numbers are only for painting.
 #
 # floor          diggable brick

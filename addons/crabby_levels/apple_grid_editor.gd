@@ -32,7 +32,7 @@ func _update_property() -> void:
 
 	var apples: Array = get_edited_object().apples
 	for index in apples.size():
-		var apple: AppleSpawn = apples[index]
+		var apple: AppleSpawnBasic2D = apples[index]
 		if apple == null:
 			continue
 		_add_kind(index, apple)
@@ -47,45 +47,45 @@ func _add_header(text: String) -> void:
 	label.text = text
 	_grid.add_child(label)
 
-func _add_kind(index: int, apple: AppleSpawn) -> void:
+func _add_kind(index: int, apple: AppleSpawnBasic2D) -> void:
 	var menu := OptionButton.new()
-	menu.add_item("rotten", AppleSpawn.Kind.ROTTEN)
-	menu.add_item("golden", AppleSpawn.Kind.GOLDEN)
-	menu.add_item("green", AppleSpawn.Kind.GREEN)
+	menu.add_item("rotten", AppleSpawnBasic2D.Kind.ROTTEN)
+	menu.add_item("golden", AppleSpawnBasic2D.Kind.GOLDEN)
+	menu.add_item("green", AppleSpawnBasic2D.Kind.GREEN)
 	menu.select(apple.kind)
 	menu.item_selected.connect(func(which: int) -> void:
-		_edit(index, func(spawn: AppleSpawn) -> void:
-			spawn.kind = which as AppleSpawn.Kind
+		_edit(index, func(spawn: AppleSpawnBasic2D) -> void:
+			spawn.kind = which as AppleSpawnBasic2D.Kind
 		)
 	)
 	_grid.add_child(menu)
 
-func _add_floor(index: int, apple: AppleSpawn) -> void:
+func _add_floor(index: int, apple: AppleSpawnBasic2D) -> void:
 	var spin := _spin(0, 5, apple.floor_number)
 	spin.value_changed.connect(func(value: float) -> void:
-		_edit(index, func(spawn: AppleSpawn) -> void:
+		_edit(index, func(spawn: AppleSpawnBasic2D) -> void:
 			spawn.floor_number = int(value)
 		)
 	)
 	_grid.add_child(spin)
 
-func _add_column(index: int, apple: AppleSpawn) -> void:
+func _add_column(index: int, apple: AppleSpawnBasic2D) -> void:
 	var spin := _spin(0, 9, apple.column)
 	spin.value_changed.connect(func(value: float) -> void:
-		_edit(index, func(spawn: AppleSpawn) -> void:
+		_edit(index, func(spawn: AppleSpawnBasic2D) -> void:
 			spawn.column = int(value)
 		)
 	)
 	_grid.add_child(spin)
 
-func _add_facing(index: int, apple: AppleSpawn) -> void:
+func _add_facing(index: int, apple: AppleSpawnBasic2D) -> void:
 	var menu := OptionButton.new()
-	menu.add_item("left", AppleSpawn.Facing.LEFT)
-	menu.add_item("right", AppleSpawn.Facing.RIGHT)
+	menu.add_item("left", AppleSpawnBasic2D.Facing.LEFT)
+	menu.add_item("right", AppleSpawnBasic2D.Facing.RIGHT)
 	menu.select(apple.facing)
 	menu.item_selected.connect(func(which: int) -> void:
-		_edit(index, func(spawn: AppleSpawn) -> void:
-			spawn.facing = which as AppleSpawn.Facing
+		_edit(index, func(spawn: AppleSpawnBasic2D) -> void:
+			spawn.facing = which as AppleSpawnBasic2D.Facing
 		)
 	)
 	_grid.add_child(menu)
@@ -96,7 +96,7 @@ func _add_remove(index: int) -> void:
 	button.pressed.connect(func() -> void:
 		if _building:
 			return
-		var next: Array[AppleSpawn] = []
+		var next: Array[AppleSpawnBasic2D] = []
 		var apples: Array = get_edited_object().apples
 		for apple_index in apples.size():
 			if apple_index == index or apples[apple_index] == null:
@@ -127,9 +127,9 @@ func _edit(index: int, change: Callable) -> void:
 func _add_apple() -> void:
 	if _building:
 		return
-	var next: Array[AppleSpawn] = []
+	var next: Array[AppleSpawnBasic2D] = []
 	for apple in get_edited_object().apples:
 		if apple != null:
 			next.append(apple)
-	next.append(AppleSpawn.new())
+	next.append(AppleSpawnBasic2D.new())
 	emit_changed(get_edited_property(), next)

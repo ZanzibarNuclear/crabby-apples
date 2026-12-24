@@ -1,8 +1,8 @@
 extends Node2D
 
-const ROTTEN_SCENE := preload("res://rotten_crabby.tscn")
-const GOLDEN_SCENE := preload("res://golden_crabby.tscn")
-const GREEN_SCENE := preload("res://green_crabby.tscn")
+const ROTTEN_SCENE := preload("res://2d-basic/rotten_crabby.tscn")
+const GOLDEN_SCENE := preload("res://2d-basic/golden_crabby.tscn")
+const GREEN_SCENE := preload("res://2d-basic/green_crabby.tscn")
 const CHAIN_POINTS := 5
 const CLEAR_POINTS := 20
 # Hold the cleared board so the fanfare and the win can land.
@@ -13,7 +13,7 @@ const START_LIVES := 3
 # next designed round starts. After the last one, the player can keep going
 # on random rolls. The score carries until the last life is gone.
 @export var level_number: int = 1
-@export var levels: GameLevels
+@export var levels: GameLevelsBasic2D
 
 @onready var board = $CrabbyGameBoard
 @onready var ui = $CrabbyUI
@@ -32,7 +32,7 @@ var _round_over := false
 var _restarting := false
 # Past the designed rounds. Each clear rolls random_level again.
 var _random_run := false
-var _rolled: LevelDefinition
+var _rolled: LevelDefinitionBasic2D
 var _offering_random := false
 # Fanfare is playing and the next round has not started yet.
 var _savoring := false
@@ -179,7 +179,7 @@ func _add_score(points: int) -> void:
 	score += points
 	ui.set_score(score)
 
-func _on_apple_splatted(apple: Crabby) -> void:
+func _on_apple_splatted(apple: CrabbyBasic2D) -> void:
 	_add_score(apple.splat_points())
 	splat_sound.play()
 
@@ -273,9 +273,9 @@ func _spawn_apples() -> void:
 
 # A new layout from the random level: shoveler cell, apple count, apple cells.
 # The count stays between min_apples and max_apples, and no two share a cell.
-func _roll_random() -> LevelDefinition:
+func _roll_random() -> LevelDefinitionBasic2D:
 	var template := levels.random_level
-	var rolled := LevelDefinition.new()
+	var rolled := LevelDefinitionBasic2D.new()
 	# Holes from the round just cleared are not part of the new layout.
 	board.restore_opening()
 	var open: Array[Vector2i] = []
@@ -293,28 +293,28 @@ func _roll_random() -> LevelDefinition:
 	var room: int = mini(template.max_apples, open.size())
 	var least: int = mini(template.min_apples, room)
 	var count := 0 if room <= 0 else randi_range(least, room)
-	var apples: Array[AppleSpawn] = []
+	var apples: Array[AppleSpawnBasic2D] = []
 	for index in count:
 		var spot: Vector2i = open[index]
-		var spawn := AppleSpawn.new()
+		var spawn := AppleSpawnBasic2D.new()
 		spawn.floor_number = spot.y
 		spawn.column = spot.x
-		spawn.facing = AppleSpawn.Facing.RIGHT if randi() % 2 == 0 else AppleSpawn.Facing.LEFT
+		spawn.facing = AppleSpawnBasic2D.Facing.RIGHT if randi() % 2 == 0 else AppleSpawnBasic2D.Facing.LEFT
 		apples.append(spawn)
 	rolled.apples = apples
 	print("Random level: shoveler on floor ", stand.y, " column ", stand.x, ", ", count, " apples.")
 	return rolled
 
-func _scene_for(kind: AppleSpawn.Kind) -> PackedScene:
+func _scene_for(kind: AppleSpawnBasic2D.Kind) -> PackedScene:
 	match kind:
-		AppleSpawn.Kind.GOLDEN:
+		AppleSpawnBasic2D.Kind.GOLDEN:
 			return GOLDEN_SCENE
-		AppleSpawn.Kind.GREEN:
+		AppleSpawnBasic2D.Kind.GREEN:
 			return GREEN_SCENE
 		_:
 			return ROTTEN_SCENE
 
-func _level_this_round() -> LevelDefinition:
+func _level_this_round() -> LevelDefinitionBasic2D:
 	if _random_run:
 		return _rolled
 	if levels == null:
@@ -324,7 +324,7 @@ func _level_this_round() -> LevelDefinition:
 		return null
 	return levels.rounds[index]
 
-func _spawn_fixed(level: LevelDefinition) -> void:
+func _spawn_fixed(level: LevelDefinitionBasic2D) -> void:
 	print("Level ", level_number, " starts with ", level.apples.size(), " apples.")
 	# The Shoveler is first. Landing on his hitbox at the start is a loss.
 	var blocked: Array[Node2D] = [$Shoveler]
@@ -333,7 +333,7 @@ func _spawn_fixed(level: LevelDefinition) -> void:
 			continue
 		_place_apple(apple_spawn, blocked)
 
-func _place_apple(apple_spawn: AppleSpawn, blocked: Array[Node2D]) -> void:
+func _place_apple(apple_spawn: AppleSpawnBasic2D, blocked: Array[Node2D]) -> void:
 	var kind := apple_spawn.kind_name()
 	var floor_number := apple_spawn.floor_number
 	var column := apple_spawn.column

@@ -1,5 +1,5 @@
 @tool
-class_name AppleSpawn
+class_name AppleSpawnBasic2D
 extends Resource
 
 # One apple at the start of a level.

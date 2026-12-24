@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://we5utm2x27wl"]
 
-[ext_resource type="Script" uid="uid://ddk7kvu0batob" path="res://crabby_ui.gd" id="1_ui"]
+[ext_resource type="Script" uid="uid://ddk7kvu0batob" path="res://2d-basic/crabby_ui.gd" id="1_ui"]
 [ext_resource type="FontFile" uid="uid://cney22rymxh0j" path="res://art/fonts/Rye-Regular.ttf" id="2_hhtao"]
 [ext_resource type="FontFile" uid="uid://buq1uyakj2rr6" path="res://art/fonts/Frijole-Regular.ttf" id="3_0fxly"]
 [ext_resource type="Texture2D" uid="uid://b78kqwh2c443r" path="res://art/fonts/rye_arrow_left.svg" id="4_left"]

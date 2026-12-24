@@ -1,10 +1,10 @@
-class_name GreenCrabby
-extends Crabby
+class_name GreenCrabbyBasic2D
+extends CrabbyBasic2D
 
 # Green heads toward the Shoveler with the guided-missile strategy.
 # A knock-through of one or two floors stuns him. Three or more splat him.
 func _init() -> void:
-	move = GuidedMissileMove.new()
+	move = GuidedMissileMoveBasic2D.new()
 
 # The first walk is along the floor toward the Shoveler. Level facing is ignored.
 # Directly above or below him, green keeps its own facing and walks to a ladder.

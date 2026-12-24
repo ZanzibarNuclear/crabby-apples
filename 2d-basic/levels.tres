@@ -1,8 +1,8 @@
-[gd_resource type="Resource" script_class="GameLevels" format=3 uid="uid://dq37d64dhaam4"]
+[gd_resource type="Resource" script_class="GameLevelsBasic2D" format=3 uid="uid://dq37d64dhaam4"]
 
-[ext_resource type="Script" uid="uid://c2jw58adb0xvp" path="res://game_levels.gd" id="1_game"]
-[ext_resource type="Script" uid="uid://c1k16bm6bdeew" path="res://level_definition.gd" id="2_level"]
-[ext_resource type="Script" uid="uid://blgisf3ngel0r" path="res://apple_spawn.gd" id="3_apple"]
+[ext_resource type="Script" uid="uid://c2jw58adb0xvp" path="res://2d-basic/game_levels.gd" id="1_game"]
+[ext_resource type="Script" uid="uid://c1k16bm6bdeew" path="res://2d-basic/level_definition.gd" id="2_level"]
+[ext_resource type="Script" uid="uid://blgisf3ngel0r" path="res://2d-basic/apple_spawn.gd" id="3_apple"]
 
 [sub_resource type="Resource" id="Level_random"]
 resource_name = "Random"

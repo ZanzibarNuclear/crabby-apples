@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://bvwatpsiord25"]
 
-[ext_resource type="Script" uid="uid://dyvjplojx62p7" path="res://crabby.gd" id="1_jw1je"]
+[ext_resource type="Script" uid="uid://dyvjplojx62p7" path="res://2d-basic/crabby.gd" id="1_jw1je"]
 [ext_resource type="Texture2D" uid="uid://b3iiq37pdenhf" path="res://art/2d/rotten-apple1.png" id="1_ypo8m"]
 [ext_resource type="Texture2D" uid="uid://jxwu7tj8llvt" path="res://art/2d/rotten-apple3.png" id="2_c2dbt"]
 [ext_resource type="Texture2D" uid="uid://cm1ok3u7t6igw" path="res://art/2d/rotten-apple2.png" id="2_jw1je"]

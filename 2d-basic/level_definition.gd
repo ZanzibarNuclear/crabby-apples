@@ -1,5 +1,5 @@
 @tool
-class_name LevelDefinition
+class_name LevelDefinitionBasic2D
 extends Resource
 
 # One round inside levels/levels.tres.
@@ -19,7 +19,7 @@ enum Placement { FIXED, RANDOM }
 @export_range(0, 5) var shoveler_floor: int = 1
 @export_range(0, 9) var shoveler_column: int = 7
 
-@export var apples: Array[AppleSpawn] = []
+@export var apples: Array[AppleSpawnBasic2D] = []
 # A random round rolls between these two counts. The cells and the
 # shoveler's cell are chosen again every time the round starts.
 @export_range(1, 10) var min_apples: int = 5

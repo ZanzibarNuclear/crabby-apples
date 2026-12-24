@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://dihwhjy5iak2x"]
 
-[ext_resource type="Script" uid="uid://jhq7t044dciu" path="res://shoveler.gd" id="1_26hn8"]
+[ext_resource type="Script" uid="uid://jhq7t044dciu" path="res://2d-basic/shoveler.gd" id="1_26hn8"]
 [ext_resource type="Texture2D" uid="uid://xctk5oq5vwd" path="res://art/2d/shovel-man-carry.png" id="2_ndda4"]
 [ext_resource type="Texture2D" uid="uid://pcot5eoxk5ms" path="res://art/2d/shovel-man-climb-1.png" id="3_6bhxn"]
 [ext_resource type="Texture2D" uid="uid://uvg0oh5bs58r" path="res://art/2d/shovel-man-climb-2.png" id="4_gs8hy"]

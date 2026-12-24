@@ -1,5 +1,5 @@
-class_name GuidedMissileMove
-extends AppleMove
+class_name GuidedMissileMoveBasic2D
+extends AppleMoveBasic2D
 
 # Green keeps its heading until a ladder or a floor crossing. At that
 # intersection it chooses a direction toward the Shoveler, then sticks
@@ -17,8 +17,8 @@ func pick(apple: Node, point_kind: String, options: Array[int]) -> int:
 	var toward := _toward_options(apple, usable)
 	if not toward.is_empty():
 		return toward[randi() % toward.size()]
-	if usable.has(Crabby.Pick.STRAIGHT):
-		return Crabby.Pick.STRAIGHT
+	if usable.has(CrabbyBasic2D.Pick.STRAIGHT):
+		return CrabbyBasic2D.Pick.STRAIGHT
 	if usable.is_empty():
 		return options[randi() % options.size()]
 	return usable[randi() % usable.size()]
@@ -102,17 +102,17 @@ func _pick_closes(apple: Node, pick: int) -> bool:
 	return false
 
 func _pick_direction(apple: Node, pick: int) -> Vector2i:
-	if pick == Crabby.Pick.STRAIGHT:
+	if pick == CrabbyBasic2D.Pick.STRAIGHT:
 		return apple.direction
-	if pick == Crabby.Pick.REVERSE:
+	if pick == CrabbyBasic2D.Pick.REVERSE:
 		return -apple.direction
-	if pick == Crabby.Pick.UP:
+	if pick == CrabbyBasic2D.Pick.UP:
 		return Vector2i.UP
-	if pick == Crabby.Pick.DOWN:
+	if pick == CrabbyBasic2D.Pick.DOWN:
 		return Vector2i.DOWN
-	if pick == Crabby.Pick.LEFT:
+	if pick == CrabbyBasic2D.Pick.LEFT:
 		return Vector2i.LEFT
-	if pick == Crabby.Pick.RIGHT:
+	if pick == CrabbyBasic2D.Pick.RIGHT:
 		return Vector2i.RIGHT
 	return Vector2i.ZERO
 
