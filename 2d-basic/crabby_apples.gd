@@ -1,50 +1,44 @@
+class_name CrabbyApplesBasic2D
 extends Node2D
 
-const ROTTEN_SCENE := preload("res://2d-basic/rotten_crabby.tscn")
-const GOLDEN_SCENE := preload("res://2d-basic/golden_crabby.tscn")
-const GREEN_SCENE := preload("res://2d-basic/green_crabby.tscn")
 const CHAIN_POINTS := 5
 const CLEAR_POINTS := 20
-# Hold the cleared board so the fanfare and the win can land.
 const CLEAR_PAUSE := 5.0
 const START_LIVES := 3
 
-# The round that is playing. 1 is the first. Clear it without dying and the
-# next designed round starts. After the last one, the player can keep going
-# on random rolls. The score carries until the last life is gone.
 @export var level_number: int = 1
 @export var levels: GameLevelsBasic2D
 
-@onready var board = $CrabbyGameBoard
-@onready var ui = $CrabbyUI
-@onready var camera = $CrabbyCamera
-@onready var theme_music = $ThemeSong
-@onready var splat_sound = $SplatSound
-@onready var dig_sound = $DiggingSound
-@onready var smash_sound = $SmashingSound
-@onready var ooph_sound = $OophSound
-@onready var clank_sound = $ClankSound
-@onready var tada_sound = $TadaSound
+@onready var board: CrabbyGameBoardBasic2D = $CrabbyGameBoard
+@onready var ui: CrabbyUIBasic2D = $CrabbyUI
+@onready var camera: CrabbyCameraBasic2D = $CrabbyCamera
+@onready var shoveler: ShovelerBasic2D = $Shoveler
+@onready var theme_music: AudioStreamPlayer = $ThemeSong
+@onready var splat_sound: AudioStreamPlayer = $SplatSound
+@onready var dig_sound: AudioStreamPlayer = $DiggingSound
+@onready var smash_sound: AudioStreamPlayer = $SmashingSound
+@onready var ooph_sound: AudioStreamPlayer = $OophSound
+@onready var clank_sound: AudioStreamPlayer = $ClankSound
+@onready var tada_sound: AudioStreamPlayer = $TadaSound
 
 var score := 0
 var lives := START_LIVES
 var _round_over := false
 var _restarting := false
-# Past the designed rounds. Each clear rolls random_level again.
 var _random_run := false
 var _rolled: LevelDefinitionBasic2D
 var _offering_random := false
-# Fanfare is playing and the next round has not started yet.
 var _savoring := false
 var _savor_id := 0
 var _apples: Array[CrabbyBasic2D] = []
+var _spawn := CrabbySpawnBasic2D.new()
 
 func _ready() -> void:
-	$Shoveler.started.connect(_on_shoveler_started)
-	$Shoveler.caught.connect(_on_shoveler_caught)
-	$Shoveler.landed.connect(_on_shoveler_landed)
-	$Shoveler.dig_began.connect(_on_shoveler_dig_began)
-	$Shoveler.smash_began.connect(_on_shoveler_smash_began)
+	shoveler.started.connect(_on_shoveler_started)
+	shoveler.caught.connect(_on_shoveler_caught)
+	shoveler.landed.connect(_on_shoveler_landed)
+	shoveler.dig_began.connect(_on_shoveler_dig_began)
+	shoveler.smash_began.connect(_on_shoveler_smash_began)
 	ui.restart_confirmed.connect(_on_restart_confirmed)
 	ui.restart_canceled.connect(_on_restart_canceled)
 	ui.random_confirmed.connect(_on_random_confirmed)
@@ -58,7 +52,7 @@ func _ready() -> void:
 	camera.play_area = ui.play_area()
 	camera.fit_board()
 	_place_shoveler()
-	_spawn_apples()
+	_spawn.spawn(self)
 	_refresh_pause()
 
 func live_apples() -> Array[CrabbyBasic2D]:
@@ -67,6 +61,15 @@ func live_apples() -> Array[CrabbyBasic2D]:
 		if is_instance_valid(apple) and not apple.is_queued_for_deletion():
 			live.append(apple)
 	return live
+
+func stuck_apple_in(cell: Vector2i) -> CrabbyBasic2D:
+	for apple in live_apples():
+		if apple.is_stuck() and apple.hole_cell() == cell:
+			return apple
+	return null
+
+func remember_apple(apple: CrabbyBasic2D) -> void:
+	_apples.append(apple)
 
 func _refresh_pause() -> void:
 	if not is_inside_tree():
@@ -110,7 +113,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action("help"):
 		ui.show_help()
 
-# Q always asks first. Yes closes the game. No leaves the round as it is.
 func _on_quit_pressed() -> void:
 	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit():
 		return
@@ -123,13 +125,11 @@ func _on_quit_confirmed() -> void:
 func _on_quit_canceled() -> void:
 	_refresh_pause()
 
-# P in the middle of a round asks first. After a death with lives left it retries
-# that level. After a win or the last life it starts over.
 func _on_replay_pressed() -> void:
 	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit():
 		return
 	if _round_over:
-		if $Shoveler.is_dead() and lives > 0:
+		if shoveler.is_dead() and lives > 0:
 			_retry_level()
 		else:
 			_restart()
@@ -144,36 +144,12 @@ func _on_restart_canceled() -> void:
 	_refresh_pause()
 
 func _restart() -> void:
-	if _restarting:
-		return
-	_restarting = true
-	_savoring = false
-	_savor_id += 1
-	ui.hide_help()
-	_refresh_pause()
-	for apple in live_apples():
-		apple.queue_free()
-	await get_tree().process_frame
-	score = 0
-	lives = START_LIVES
-	level_number = 1
-	_round_over = false
-	_random_run = false
-	_rolled = null
-	_offering_random = false
-	board.restore_opening()
-	_place_shoveler()
-	$Shoveler.reset_round()
-	ui.set_level(level_number)
-	ui.set_score(score)
-	ui.set_lives(lives)
-	ui.show_opening()
-	_spawn_apples()
-	_restarting = false
-	_refresh_pause()
+	_reset_round(true)
 
-# Same round, same score, one fewer life. The board starts clean again.
 func _retry_level() -> void:
+	_reset_round(false)
+
+func _reset_round(full_restart: bool) -> void:
 	if _restarting:
 		return
 	_restarting = true
@@ -184,16 +160,22 @@ func _retry_level() -> void:
 	for apple in live_apples():
 		apple.queue_free()
 	await get_tree().process_frame
+	if full_restart:
+		score = 0
+		lives = START_LIVES
+		level_number = 1
+		_random_run = false
+		_rolled = null
 	_round_over = false
 	_offering_random = false
 	board.restore_opening()
 	_place_shoveler()
-	$Shoveler.reset_round()
+	shoveler.reset_round()
 	ui.set_level(level_number)
 	ui.set_score(score)
 	ui.set_lives(lives)
 	ui.show_opening()
-	_spawn_apples()
+	_spawn.spawn(self)
 	_restarting = false
 	_refresh_pause()
 
@@ -216,7 +198,7 @@ func _on_apple_gone(apple: CrabbyBasic2D) -> void:
 func _check_level_clear() -> void:
 	if not is_inside_tree():
 		return
-	if _restarting or _round_over or _offering_random or _savoring or $Shoveler.is_dead():
+	if _restarting or _round_over or _offering_random or _savoring or shoveler.is_dead():
 		return
 	if not live_apples().is_empty():
 		return
@@ -236,7 +218,7 @@ func _check_level_clear() -> void:
 	_refresh_pause()
 	var next := level_number + 1
 	if _random_run:
-		_rolled = _roll_random()
+		_rolled = _spawn.roll_random(self)
 		_begin_round(next)
 		return
 	if levels != null and next <= levels.rounds.size():
@@ -251,10 +233,10 @@ func _begin_round(number: int) -> void:
 	level_number = number
 	board.restore_opening()
 	_place_shoveler()
-	$Shoveler.reset_round()
+	shoveler.reset_round()
 	ui.set_level(level_number)
 	ui.show_opening()
-	_spawn_apples()
+	_spawn.spawn(self)
 
 func _offer_random() -> void:
 	_offering_random = true
@@ -264,7 +246,7 @@ func _offer_random() -> void:
 func _on_random_confirmed() -> void:
 	_offering_random = false
 	_random_run = true
-	_rolled = _roll_random()
+	_rolled = _spawn.roll_random(self)
 	_refresh_pause()
 	_begin_round(level_number + 1)
 
@@ -277,120 +259,17 @@ func _win() -> void:
 	_round_over = true
 	ui.show_outcome(true)
 
-# Stand him on this round's floor and column. The spot is the middle of that tile.
 func _place_shoveler() -> void:
-	var level := _level_this_round()
+	var level := _spawn.level_this_round(self)
 	if level == null:
 		return
 	var feet: Vector2 = board.feet_at(level.shoveler_floor, level.shoveler_column)
 	if feet == Vector2.INF:
 		return
-	$Shoveler.mark_start(feet)
-
-func _spawn_apples() -> void:
-	var level := _level_this_round()
-	if level == null:
-		return
-	_spawn_fixed(level)
-
-# A new layout from the random level: shoveler cell, apple count, apple cells.
-# The count stays between min_apples and max_apples, and no two share a cell.
-func _roll_random() -> LevelDefinitionBasic2D:
-	var template := levels.random_level
-	var rolled := LevelDefinitionBasic2D.new()
-	# Holes from the round just cleared are not part of the new layout.
-	board.restore_opening()
-	var open: Array[Vector2i] = []
-	var height: int = board.used_cells().size.y
-	for floor_number in height:
-		for spot in board.spots_on_floor(floor_number):
-			open.append(Vector2i(spot.x, floor_number))
-	open.shuffle()
-	if open.is_empty():
-		return rolled
-	var stand: Vector2i = open.pop_back()
-	rolled.shoveler_floor = stand.y
-	rolled.shoveler_column = stand.x
-	var room: int = mini(template.max_apples, open.size())
-	var least: int = mini(template.min_apples, room)
-	var count := 0 if room <= 0 else randi_range(least, room)
-	var apples: Array[AppleSpawnBasic2D] = []
-	for index in count:
-		var spot: Vector2i = open[index]
-		var spawn := AppleSpawnBasic2D.new()
-		spawn.floor_number = spot.y
-		spawn.column = spot.x
-		spawn.facing = AppleSpawnBasic2D.Facing.RIGHT if randi() % 2 == 0 else AppleSpawnBasic2D.Facing.LEFT
-		apples.append(spawn)
-	rolled.apples = apples
-	return rolled
-
-func _scene_for(kind: AppleSpawnBasic2D.Kind) -> PackedScene:
-	match kind:
-		AppleSpawnBasic2D.Kind.GOLDEN:
-			return GOLDEN_SCENE
-		AppleSpawnBasic2D.Kind.GREEN:
-			return GREEN_SCENE
-		_:
-			return ROTTEN_SCENE
-
-func _level_this_round() -> LevelDefinitionBasic2D:
-	if _random_run:
-		return _rolled
-	if levels == null:
-		return null
-	var index := level_number - 1
-	if index < 0 or index >= levels.rounds.size():
-		return null
-	return levels.rounds[index]
-
-func _spawn_fixed(level: LevelDefinitionBasic2D) -> void:
-	# The Shoveler is first. Landing on his hitbox at the start is a loss.
-	var blocked: Array[Node2D] = [$Shoveler]
-	for apple_spawn in level.apples:
-		if apple_spawn == null:
-			continue
-		_place_apple(apple_spawn, blocked)
-
-func _place_apple(apple_spawn: AppleSpawnBasic2D, blocked: Array[Node2D]) -> void:
-	var floor_number := apple_spawn.floor_number
-	var column := apple_spawn.column
-	var apple := _scene_for(apple_spawn.kind).instantiate() as CrabbyBasic2D
-	var feet: Vector2 = board.feet_at(floor_number, column)
-	if feet == Vector2.INF:
-		apple.free()
-		return
-	if not _stand_apple(apple, feet, blocked, apple_spawn.facing_dir()):
-		return
-
-# Put the apple on the board and remember it, so later apples miss it.
-# facing ZERO leaves the random facing from _ready.
-func _stand_apple(apple: CrabbyBasic2D, feet: Vector2, blocked: Array[Node2D], facing: Vector2i = Vector2i.ZERO) -> bool:
-	if not _misses_everyone(apple, feet, blocked):
-		apple.free()
-		return false
-	apple.board = board
-	apple.stand_on(feet)
-	add_child(apple)
-	_apples.append(apple)
-	apple.splatted.connect(_on_apple_splatted.bind(apple))
-	apple.chained.connect(_on_apple_chained)
-	apple.tree_exited.connect(_on_apple_gone.bind(apple))
-	if facing != Vector2i.ZERO:
-		apple.face(facing)
-	blocked.append(apple)
-	return true
-
-# One pixel of air, so the rectangles are not already touching.
-func _misses_everyone(apple: Area2D, feet: Vector2, blocked: Array[Node2D]) -> bool:
-	var mine: Rect2 = board.hitbox_at(apple, feet)
-	for body in blocked:
-		if mine.grow(1.0).intersects(board.hitbox_of(body)):
-			return false
-	return true
+	shoveler.mark_start(feet)
 
 func _cell_ahead() -> Vector2i:
-	return board.target_cell($Shoveler.get_feet_position(), $Shoveler.direction)
+	return board.target_cell(shoveler.get_feet_position(), shoveler.direction)
 
 func _on_shoveler_dig_began() -> void:
 	if _round_over:
@@ -409,8 +288,7 @@ func _on_shoveler_smash_began() -> void:
 	for apple in live_apples():
 		if apple.is_escaping() and apple.hole_cell() == cell:
 			return
-	# Filling an empty hole is still a shovel in dirt. A stuck apple takes the hit.
-	if _stuck_apple_in(cell) != null:
+	if stuck_apple_in(cell) != null:
 		smash_sound.play()
 	else:
 		dig_sound.play()
@@ -422,17 +300,10 @@ func _on_shoveler_smash() -> void:
 	for apple in live_apples():
 		if apple.is_escaping() and apple.hole_cell() == cell:
 			return
-	var stuck := _stuck_apple_in(cell)
+	var stuck := stuck_apple_in(cell)
 	if not board.fill_step(cell):
 		return
-	# The apple stays put until the third swing puts the floor back.
 	if board.is_hole(cell) or board.is_partial_hole(cell):
 		return
 	if stuck != null:
 		stuck.smash_through()
-
-func _stuck_apple_in(cell: Vector2i) -> Area2D:
-	for apple in live_apples():
-		if apple.is_stuck() and apple.hole_cell() == cell:
-			return apple
-	return null

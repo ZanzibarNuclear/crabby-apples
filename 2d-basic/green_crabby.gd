@@ -16,7 +16,7 @@ func _face_shoveler_along_floor() -> void:
 	var game := get_parent()
 	if game == null or board == null:
 		return
-	var shoveler := game.get_node_or_null("Shoveler") as Node2D
+	var shoveler := game.get_node_or_null("Shoveler") as ShovelerBasic2D
 	if shoveler == null:
 		return
 	var my_column: int = board.feet_cell(get_feet_position()).x

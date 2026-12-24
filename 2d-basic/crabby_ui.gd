@@ -1,3 +1,4 @@
+class_name CrabbyUIBasic2D
 extends CanvasLayer
 
 const OPENING_MESSAGE := "Watch out! Apples are on the loose!!"

@@ -8,10 +8,10 @@ extends AppleMoveBasic2D
 # his floor is ignored, and green keeps walking.
 const SLACK := 4.0
 
-func pick(apple: Node, point_kind: String, options: Array[int]) -> int:
+func pick(apple: CrabbyBasic2D, point: CrabbyBasic2D.Point, options: Array[int]) -> int:
 	if options.is_empty():
 		return -1
-	if point_kind == "wall":
+	if point == CrabbyBasic2D.Point.WALL:
 		return options[0]
 	var usable := _without_wrong_way_climbs(apple, options)
 	var toward := _toward_options(apple, usable)
@@ -23,7 +23,7 @@ func pick(apple: Node, point_kind: String, options: Array[int]) -> int:
 		return options[randi() % options.size()]
 	return usable[randi() % usable.size()]
 
-func _without_wrong_way_climbs(apple: Node, options: Array[int]) -> Array[int]:
+func _without_wrong_way_climbs(apple: CrabbyBasic2D, options: Array[int]) -> Array[int]:
 	var usable: Array[int] = []
 	for option in options:
 		if _goes_away_vertically(apple, option):
@@ -31,11 +31,11 @@ func _without_wrong_way_climbs(apple: Node, options: Array[int]) -> Array[int]:
 		usable.append(option)
 	return usable
 
-func _goes_away_vertically(apple: Node, pick: int) -> bool:
+func _goes_away_vertically(apple: CrabbyBasic2D, pick: int) -> bool:
 	var way := _pick_direction(apple, pick)
 	if way.y == 0:
 		return false
-	var shoveler := _shoveler(apple)
+	var shoveler := shoveler_of(apple)
 	if shoveler == null:
 		return false
 	var mine: Vector2 = apple.get_feet_position()
@@ -47,7 +47,7 @@ func _goes_away_vertically(apple: Node, pick: int) -> bool:
 		return his.y > mine.y + SLACK
 	return his.y < mine.y - SLACK
 
-func _toward_options(apple: Node, options: Array[int]) -> Array[int]:
+func _toward_options(apple: CrabbyBasic2D, options: Array[int]) -> Array[int]:
 	var toward: Array[int] = []
 	var climb_only := _passed_on_another_floor(apple)
 	for option in options:
@@ -62,10 +62,10 @@ func _toward_options(apple: Node, options: Array[int]) -> Array[int]:
 	return toward
 
 # Walking on a different floor, with the Shoveler no longer ahead.
-func _passed_on_another_floor(apple: Node) -> bool:
+func _passed_on_another_floor(apple: CrabbyBasic2D) -> bool:
 	if apple.direction.y != 0:
 		return false
-	var shoveler := _shoveler(apple)
+	var shoveler := shoveler_of(apple)
 	if shoveler == null or apple.board == null:
 		return false
 	var mine: Vector2 = apple.get_feet_position()
@@ -78,15 +78,15 @@ func _passed_on_another_floor(apple: Node) -> bool:
 		return his.x <= mine.x + SLACK
 	return false
 
-func _is_climb(apple: Node, pick: int) -> bool:
+func _is_climb(apple: CrabbyBasic2D, pick: int) -> bool:
 	var way := _pick_direction(apple, pick)
 	return way.y != 0
 
-func _pick_closes(apple: Node, pick: int) -> bool:
+func _pick_closes(apple: CrabbyBasic2D, pick: int) -> bool:
 	var way := _pick_direction(apple, pick)
 	if way == Vector2i.ZERO:
 		return false
-	var shoveler := _shoveler(apple)
+	var shoveler := shoveler_of(apple)
 	if shoveler == null:
 		return false
 	var mine: Vector2 = apple.get_feet_position()
@@ -101,7 +101,7 @@ func _pick_closes(apple: Node, pick: int) -> bool:
 		return his.y > mine.y + SLACK
 	return false
 
-func _pick_direction(apple: Node, pick: int) -> Vector2i:
+func _pick_direction(apple: CrabbyBasic2D, pick: int) -> Vector2i:
 	if pick == CrabbyBasic2D.Pick.STRAIGHT:
 		return apple.direction
 	if pick == CrabbyBasic2D.Pick.REVERSE:
@@ -116,12 +116,6 @@ func _pick_direction(apple: Node, pick: int) -> Vector2i:
 		return Vector2i.RIGHT
 	return Vector2i.ZERO
 
-func _same_floor(apple: Node, mine: Vector2, his: Vector2) -> bool:
-	var board: Node = apple.board
+func _same_floor(apple: CrabbyBasic2D, mine: Vector2, his: Vector2) -> bool:
+	var board := apple.board
 	return board.floor_number(board.feet_cell(mine)) == board.floor_number(board.feet_cell(his))
-
-func _shoveler(apple: Node) -> Node2D:
-	var game := apple.get_parent()
-	if game == null:
-		return null
-	return game.get_node_or_null("Shoveler") as Node2D

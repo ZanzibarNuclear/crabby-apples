@@ -1,3 +1,4 @@
+class_name CrabbyGameBoardBasic2D
 extends Node2D
 
 # Tile atlas, left to right on art/2d/crabby_spritesheet.png.
@@ -238,10 +239,10 @@ func floor_bounds(number: int) -> Rect2:
 	return Rect2(x0, floor_line(sample), x1 - x0, 0.0)
 
 # Ladder center on this floor strictly between from_x and to_x, closest to from_x.
-# Null when that stretch has no ladder.
-func ladder_between(number: int, from_x: float, to_x: float) -> Variant:
+# Missing when that stretch has no ladder.
+func ladder_between(number: int, from_x: float, to_x: float) -> MaybeFloatBasic2D:
 	if from_x == to_x:
-		return null
+		return MaybeFloatBasic2D.missing()
 	var found := false
 	var best := 0.0
 	for spot in spots_on_floor(number):
@@ -261,8 +262,60 @@ func ladder_between(number: int, from_x: float, to_x: float) -> Variant:
 				best = center
 				found = true
 	if found:
-		return best
-	return null
+		return MaybeFloatBasic2D.of(best)
+	return MaybeFloatBasic2D.missing()
+
+# The next floor line in that direction. Missing at the end of the shaft.
+# -1 is up, 1 is down. The line he is already on does not count.
+func next_floor_line(feet_y: float, dir: int, lines: Array[float]) -> MaybeFloatBasic2D:
+	var found := false
+	var best := 0.0
+	for line in lines:
+		if dir < 0 and line < feet_y:
+			if not found or line > best:
+				best = line
+				found = true
+		elif dir > 0 and line > feet_y:
+			if not found or line < best:
+				best = line
+				found = true
+	if found:
+		return MaybeFloatBasic2D.of(best)
+	return MaybeFloatBasic2D.missing()
+
+# Next floor line ahead of a climb, ignoring a line he is already on.
+func floor_line_ahead(feet_y: float, climb_dir: Vector2i, lines: Array[float], slack: float = 0.01) -> MaybeFloatBasic2D:
+	var found := false
+	var best := 0.0
+	for line in lines:
+		if climb_dir == Vector2i.UP and line < feet_y - slack:
+			if not found or line > best:
+				best = line
+				found = true
+		elif climb_dir == Vector2i.DOWN and line > feet_y + slack:
+			if not found or line < best:
+				best = line
+				found = true
+	if found:
+		return MaybeFloatBasic2D.of(best)
+	return MaybeFloatBasic2D.missing()
+
+# Closest floor line behind a climb, within slack pixels.
+func floor_line_behind(feet_y: float, climb_dir: Vector2i, lines: Array[float], slack: float) -> MaybeFloatBasic2D:
+	var found := false
+	var best := 0.0
+	var best_dist := slack + 1.0
+	for line in lines:
+		var dist := (line - feet_y) if climb_dir == Vector2i.UP else (feet_y - line)
+		if dist < -0.01 or dist > slack:
+			continue
+		if dist < best_dist:
+			best_dist = dist
+			best = line
+			found = true
+	if found:
+		return MaybeFloatBasic2D.of(best)
+	return MaybeFloatBasic2D.missing()
 
 func _is_standable(cell: Vector2i) -> bool:
 	var atlas := _atlas(cell)

@@ -6,5 +6,6 @@
 [ext_resource type="PackedScene" uid="uid://bkw3a12egjhff" path="res://3d-basic/crabby-3d.tscn" id="4_lquwl"]
 
 [node name="Main" type="Node2D" unique_id=412257698]
+process_mode = 3
 script = ExtResource("1_0xm2m")
 levels = Array[PackedScene]([ExtResource("2_0xm2m"), ExtResource("3_1bvp3"), ExtResource("4_lquwl")])
