@@ -47,8 +47,8 @@ func roll_random(game: CrabbyApplesBasic2D) -> LevelDefinitionBasic2D:
 	return rolled
 
 func level_this_round(game: CrabbyApplesBasic2D) -> LevelDefinitionBasic2D:
-	if game._random_run:
-		return game._rolled
+	if game.uses_random_layout():
+		return game.rolled_layout()
 	if game.levels == null:
 		return null
 	var index := game.level_number - 1
@@ -71,10 +71,7 @@ func _stand_apple(game: CrabbyApplesBasic2D, apple: CrabbyBasic2D, feet: Vector2
 	apple.board = game.board
 	apple.stand_on(feet)
 	game.add_child(apple)
-	game.remember_apple(apple)
-	apple.splatted.connect(game._on_apple_splatted.bind(apple))
-	apple.chained.connect(game._on_apple_chained)
-	apple.tree_exited.connect(game._on_apple_gone.bind(apple))
+	game.register_apple(apple)
 	if facing != Vector2i.ZERO:
 		apple.face(facing)
 	blocked.append(apple)

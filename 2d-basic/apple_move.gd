@@ -13,7 +13,4 @@ func pick(_apple: CrabbyBasic2D, _point: CrabbyBasic2D.Point, options: Array[int
 	return options[0]
 
 func shoveler_of(apple: CrabbyBasic2D) -> ShovelerBasic2D:
-	var game := apple.get_parent()
-	if game == null:
-		return null
-	return game.get_node_or_null("Shoveler") as ShovelerBasic2D
+	return apple.shoveler()

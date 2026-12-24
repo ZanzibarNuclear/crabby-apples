@@ -13,7 +13,7 @@ extends Area2D
 const SPEED := 20.0
 const FALL_SPEED := SPEED * 2.0
 const STUCK_BELOW := 17.0
-const FILL_BEAT := 0.6
+const FILL_BEAT := preload("res://2d-basic/crabby_timing.gd").SCOOP_BEAT
 const STUN_TIME := 1.0
 const BODY_HALF := 9.0
 const BODY_TOP := -24.0
@@ -30,6 +30,7 @@ signal chained
 var move: AppleMoveBasic2D = RandomMoveBasic2D.new()
 
 var direction := Vector2i.LEFT
+var motion: MotionHooks
 var _floor := 0
 var _marching := false
 var _shaft: Array[float] = []
@@ -55,12 +56,22 @@ var _walk := CrabbyWalkBasic2D.new()
 var _holes := CrabbyHoleBasic2D.new()
 
 func _ready() -> void:
+	motion = MotionHooks.new(self)
 	add_to_group("crabby")
 	direction = Vector2i.LEFT if randi() % 2 == 0 else Vector2i.RIGHT
 	area_entered.connect(_on_area_entered)
 	var shape_node := $CollisionShape2D as CollisionShape2D
 	shape_node.shape = shape_node.shape.duplicate()
 	$AnimatedSprite2D.animation_finished.connect(_on_animation_finished)
+
+func game() -> CrabbyApplesBasic2D:
+	return get_parent() as CrabbyApplesBasic2D
+
+func shoveler() -> ShovelerBasic2D:
+	var root := game()
+	if root == null:
+		return null
+	return root.shoveler
 
 func face(way: Vector2i) -> void:
 	if way == Vector2i.RIGHT:
@@ -173,11 +184,14 @@ func floors_to_splat() -> int:
 	return 1
 
 func live_apples() -> Array[CrabbyBasic2D]:
-	var game := get_parent() as CrabbyApplesBasic2D
-	if game == null:
+	var root := game()
+	if root == null:
 		var none: Array[CrabbyBasic2D] = []
 		return none
-	return game.live_apples()
+	return root.live_apples()
+
+func play_splat_animation() -> void:
+	$AnimatedSprite2D.play("splat")
 
 func set_stuck_hitbox(stuck: bool) -> void:
 	var shape_node := $CollisionShape2D as CollisionShape2D
@@ -199,47 +213,140 @@ func _on_area_entered(area: Area2D) -> void:
 	var vertical := direction.y != 0
 	direction = -direction
 	if vertical:
-		_separate_y(area)
+		board.nudge_apart_y(self, area, 1.0, true)
 		global_position.x = ladder_x()
 	else:
-		_separate_from(area)
+		board.nudge_apart_x(self, area, 1.0, true)
 	_seen_x = global_position.x
-
-func _separate_from(other: Node2D) -> void:
-	var overlap: float = _overlap_x(other)
-	if overlap <= 0.0:
-		return
-	var push: float = overlap * 0.5 + 1.0
-	if global_position.x <= other.global_position.x:
-		global_position.x -= push
-	else:
-		global_position.x += push
-
-func _separate_y(other: Node2D) -> void:
-	var overlap: float = _overlap_y(other)
-	if overlap <= 0.0:
-		return
-	var push: float = overlap * 0.5 + 1.0
-	if global_position.y <= other.global_position.y:
-		global_position.y -= push
-	else:
-		global_position.y += push
-
-func _overlap_x(other: Node2D) -> float:
-	var mine := board.hitbox_of(self)
-	var theirs := board.hitbox_of(other)
-	var left: float = maxf(mine.position.x, theirs.position.x)
-	var right: float = minf(mine.end.x, theirs.end.x)
-	return right - left
-
-func _overlap_y(other: Node2D) -> float:
-	var mine := board.hitbox_of(self)
-	var theirs := board.hitbox_of(other)
-	var top: float = maxf(mine.position.y, theirs.position.y)
-	var bottom: float = minf(mine.end.y, theirs.end.y)
-	return bottom - top
 
 class Choice:
 	var kind := Point.NONE
 	var at := Vector2.ZERO
 	var cell := Vector2i.ZERO
+
+# Walk and hole helpers use this instead of private fields.
+class MotionHooks:
+	var _crab: CrabbyBasic2D
+
+	func _init(crab: CrabbyBasic2D) -> void:
+		_crab = crab
+
+	var floor: int:
+		get:
+			return _crab._floor
+		set(value):
+			_crab._floor = value
+
+	var shaft: Array[float]:
+		get:
+			return _crab._shaft
+		set(value):
+			_crab._shaft = value
+
+	var column: int:
+		get:
+			return _crab._column
+		set(value):
+			_crab._column = value
+
+	var seen_x: float:
+		get:
+			return _crab._seen_x
+		set(value):
+			_crab._seen_x = value
+
+	var seen_ready: bool:
+		get:
+			return _crab._seen_ready
+
+	var hole: Vector2i:
+		get:
+			return _crab._hole
+		set(value):
+			_crab._hole = value
+
+	var falling: bool:
+		get:
+			return _crab._falling
+		set(value):
+			_crab._falling = value
+
+	var stuck: bool:
+		get:
+			return _crab._stuck
+		set(value):
+			_crab._stuck = value
+
+	var escaping: bool:
+		get:
+			return _crab._escaping
+		set(value):
+			_crab._escaping = value
+
+	var dying: bool:
+		get:
+			return _crab._dying
+		set(value):
+			_crab._dying = value
+
+	var stunned: bool:
+		get:
+			return _crab._stunned
+		set(value):
+			_crab._stunned = value
+
+	var filling: bool:
+		get:
+			return _crab._filling
+		set(value):
+			_crab._filling = value
+
+	var fall_x: float:
+		get:
+			return _crab._fall_x
+		set(value):
+			_crab._fall_x = value
+
+	var stuck_y: float:
+		get:
+			return _crab._stuck_y
+		set(value):
+			_crab._stuck_y = value
+
+	var fill_wait: float:
+		get:
+			return _crab._fill_wait
+		set(value):
+			_crab._fill_wait = value
+
+	var smash_floor: int:
+		get:
+			return _crab._smash_floor
+		set(value):
+			_crab._smash_floor = value
+
+	var stun_left: float:
+		get:
+			return _crab._stun_left
+		set(value):
+			_crab._stun_left = value
+
+	var wriggle_left: float:
+		get:
+			return _crab._wriggle_left
+		set(value):
+			_crab._wriggle_left = value
+
+	var escape_fills: int:
+		get:
+			return _crab._escape_fills
+		set(value):
+			_crab._escape_fills = value
+
+	func clear_climb() -> void:
+		_crab._shaft = []
+		_crab._column = -1
+
+	func start_climb(column: int, lines: Array[float]) -> void:
+		_crab._column = column
+		_crab._shaft = lines

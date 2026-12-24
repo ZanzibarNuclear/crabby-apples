@@ -16,12 +16,13 @@ const DISMOUNT_PIXELS := 4.0
 const CLIMB_X_NUDGE := 1.0
 const LINEUP_FRACTION := 1.0 / 3.0
 const LINEUP_INSET := 1.0
-const SHOVEL_BEAT := 0.6
+const SHOVEL_BEAT := preload("res://2d-basic/crabby_timing.gd").SCOOP_BEAT
 
 @export var board: CrabbyGameBoardBasic2D
 
 @onready var _animation: AnimatedSprite2D = $ShovelerSprite
 
+var rig: RigHooks
 var speed := 0.0
 var direction := Vector2i.LEFT
 var _scoops_left := 0
@@ -45,6 +46,7 @@ var _climb := ShovelerClimbBasic2D.new()
 var _tool := ShovelerToolBasic2D.new()
 
 func _ready() -> void:
+	rig = RigHooks.new(self)
 	_start = global_position
 	face_front()
 	$ShovelTimer.autostart = false
@@ -92,6 +94,15 @@ func die() -> void:
 
 func is_dead() -> bool:
 	return _dead
+
+func game() -> CrabbyApplesBasic2D:
+	return get_parent() as CrabbyApplesBasic2D
+
+func shovel_timer() -> Timer:
+	return $ShovelTimer
+
+func shovel_sprite() -> AnimatedSprite2D:
+	return _animation
 
 func mark_start(feet: Vector2) -> void:
 	_start = feet
@@ -353,11 +364,11 @@ func _apple_body_touch() -> bool:
 	return false
 
 func _live_apples() -> Array[CrabbyBasic2D]:
-	var game := get_parent() as CrabbyApplesBasic2D
-	if game == null:
+	var root := game()
+	if root == null:
 		var none: Array[CrabbyBasic2D] = []
 		return none
-	return game.live_apples()
+	return root.live_apples()
 
 func _bump_harmless(apple: Area2D) -> void:
 	if _falling or _landing:
@@ -373,16 +384,7 @@ func _bump_harmless(apple: Area2D) -> void:
 	_separate_from(apple)
 
 func _separate_from(apple: Area2D) -> void:
-	var mine: Rect2 = board.hitbox_of(self)
-	var theirs: Rect2 = board.hitbox_of(apple)
-	var overlap := mine.intersection(theirs)
-	if overlap.size.x <= 0.0:
-		return
-	var push: float = overlap.size.x + 1.0
-	if global_position.x <= apple.global_position.x:
-		global_position.x -= push
-	else:
-		global_position.x += push
+	board.nudge_apart_x(self, apple, 1.0, false)
 
 func _apple_in_his_hole(apple: Area2D) -> bool:
 	if apple.is_stuck() and absf(get_feet_position().y - apple.hole_floor_y()) <= 2.0:
@@ -396,10 +398,10 @@ func _apple_in_his_hole(apple: Area2D) -> bool:
 	return hole.y == here.y and absi(hole.x - here.x) == 1
 
 func _stuck_apple_in(cell: Vector2i) -> CrabbyBasic2D:
-	var game := get_parent() as CrabbyApplesBasic2D
-	if game == null:
+	var root := game()
+	if root == null:
 		return null
-	return game.stuck_apple_in(cell)
+	return root.stuck_apple_in(cell)
 
 func _stuck_apple_for_dig() -> CrabbyBasic2D:
 	if direction.y != 0:
@@ -409,3 +411,64 @@ func _stuck_apple_for_dig() -> CrabbyBasic2D:
 	if apple != null:
 		return apple
 	return _stuck_apple_in(here + direction)
+
+# Tool and climb helpers read/write rig instead of private fields.
+class RigHooks:
+	var _shoveler: ShovelerBasic2D
+
+	func _init(shoveler: ShovelerBasic2D) -> void:
+		_shoveler = shoveler
+
+	var lining_up: bool:
+		get:
+			return _shoveler._lining_up
+		set(value):
+			_shoveler._lining_up = value
+
+	var lineup_x: float:
+		get:
+			return _shoveler._lineup_x
+		set(value):
+			_shoveler._lineup_x = value
+
+	var lineup_opening: bool:
+		get:
+			return _shoveler._lineup_opening
+		set(value):
+			_shoveler._lineup_opening = value
+
+	var scoops_left: int:
+		get:
+			return _shoveler._scoops_left
+		set(value):
+			_shoveler._scoops_left = value
+
+	var shovel_signal: Signal:
+		get:
+			return _shoveler._shovel_signal
+		set(value):
+			_shoveler._shovel_signal = value
+
+	var climbing: bool:
+		get:
+			return _shoveler._climbing
+		set(value):
+			_shoveler._climbing = value
+
+	var climb_dir: Vector2i:
+		get:
+			return _shoveler._climb_dir
+		set(value):
+			_shoveler._climb_dir = value
+
+	var dismount: Vector2i:
+		get:
+			return _shoveler._dismount
+		set(value):
+			_shoveler._dismount = value
+
+	var climb_intent: Vector2i:
+		get:
+			return _shoveler._climb_intent
+		set(value):
+			_shoveler._climb_intent = value

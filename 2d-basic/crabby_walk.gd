@@ -19,18 +19,18 @@ func _trigger(apple: CrabbyBasic2D, distance: float) -> CrabbyBasic2D.Choice:
 	return _walk_ahead(apple, distance)
 
 func _walk_ahead(apple: CrabbyBasic2D, distance: float) -> CrabbyBasic2D.Choice:
-	var bounds: Rect2 = apple.board.floor_bounds(apple._floor)
+	var bounds: Rect2 = apple.board.floor_bounds(apple.motion.floor)
 	if bounds.size.x <= 0.0:
 		return CrabbyBasic2D.Choice.new()
 	var left: float = bounds.position.x + CrabbyBasic2D.BODY_HALF
 	var right: float = bounds.end.x - CrabbyBasic2D.BODY_HALF
 	var x: float = apple.global_position.x
-	if apple._seen_ready and x != apple._seen_x:
-		var jumped := apple.board.ladder_between(apple._floor, apple._seen_x, x)
+	if apple.motion.seen_ready and x != apple.motion.seen_x:
+		var jumped := apple.board.ladder_between(apple.motion.floor, apple.motion.seen_x, x)
 		if jumped.found:
 			return _ladder_choice(apple, jumped.value)
 	var dest: float = x + float(apple.direction.x) * distance
-	var center := apple.board.ladder_between(apple._floor, x, dest)
+	var center := apple.board.ladder_between(apple.motion.floor, x, dest)
 	var wall_x := x
 	var hit_wall := false
 	if apple.direction.x < 0 and dest <= left:
@@ -50,7 +50,7 @@ func _sooner(x: float, a: float, b: float) -> bool:
 
 func _floor_ahead(apple: CrabbyBasic2D, distance: float) -> CrabbyBasic2D.Choice:
 	var y: float = apple.get_feet_position().y
-	var line := apple.board.next_floor_line(y, apple.direction.y, apple._shaft)
+	var line := apple.board.next_floor_line(y, apple.direction.y, apple.motion.shaft)
 	if not line.found:
 		var here := CrabbyBasic2D.Choice.new()
 		here.kind = CrabbyBasic2D.Point.FLOOR
@@ -92,7 +92,7 @@ func _glide(apple: CrabbyBasic2D, distance: float) -> void:
 		feet.y += float(apple.direction.y) * distance
 		apple.global_position = feet
 		return
-	var bounds: Rect2 = apple.board.floor_bounds(apple._floor)
+	var bounds: Rect2 = apple.board.floor_bounds(apple.motion.floor)
 	var left: float = bounds.position.x + CrabbyBasic2D.BODY_HALF
 	var right: float = bounds.end.x - CrabbyBasic2D.BODY_HALF
 	var x: float = apple.global_position.x + float(apple.direction.x) * distance
@@ -106,7 +106,7 @@ func _stop(apple: CrabbyBasic2D, point: CrabbyBasic2D.Choice) -> void:
 
 func _choose(apple: CrabbyBasic2D, point: CrabbyBasic2D.Choice) -> void:
 	if point.kind == CrabbyBasic2D.Point.FLOOR:
-		apple._floor = apple.board.floor_number(point.cell)
+		apple.motion.floor = apple.board.floor_number(point.cell)
 	var pick := _pick(apple, point, _options(apple, point))
 	if pick < 0:
 		return
@@ -120,14 +120,12 @@ func _apply(apple: CrabbyBasic2D, point: CrabbyBasic2D.Choice, pick: int) -> voi
 		return
 	if pick == CrabbyBasic2D.Pick.UP or pick == CrabbyBasic2D.Pick.DOWN:
 		apple.direction = Vector2i.UP if pick == CrabbyBasic2D.Pick.UP else Vector2i.DOWN
-		apple._column = point.cell.x
-		apple._shaft = apple.board.shaft_lines(point.cell)
+		apple.motion.start_climb(point.cell.x, apple.board.shaft_lines(point.cell))
 		apple.global_position = Vector2(apple.ladder_x(), apple.get_feet_position().y)
 		return
 	apple.direction = Vector2i.LEFT if pick == CrabbyBasic2D.Pick.LEFT else Vector2i.RIGHT
-	apple._shaft = []
-	apple._column = -1
-	apple._floor = apple.board.floor_number(point.cell)
+	apple.motion.clear_climb()
+	apple.motion.floor = apple.board.floor_number(point.cell)
 
 func _options(apple: CrabbyBasic2D, point: CrabbyBasic2D.Choice) -> Array[int]:
 	if point.kind == CrabbyBasic2D.Point.WALL:
@@ -139,7 +137,7 @@ func _options(apple: CrabbyBasic2D, point: CrabbyBasic2D.Choice) -> Array[int]:
 
 func _ladder_options(apple: CrabbyBasic2D, cell: Vector2i) -> Array[int]:
 	var options: Array[int] = []
-	var bounds: Rect2 = apple.board.floor_bounds(apple._floor)
+	var bounds: Rect2 = apple.board.floor_bounds(apple.motion.floor)
 	var left: float = bounds.position.x + CrabbyBasic2D.BODY_HALF
 	var right: float = bounds.end.x - CrabbyBasic2D.BODY_HALF
 	var x: float = apple.global_position.x
@@ -162,7 +160,7 @@ func _ladder_options(apple: CrabbyBasic2D, cell: Vector2i) -> Array[int]:
 
 func _floor_options(apple: CrabbyBasic2D, cell: Vector2i) -> Array[int]:
 	var options: Array[int] = []
-	if apple.board.next_floor_line(apple.get_feet_position().y, apple.direction.y, apple._shaft).found:
+	if apple.board.next_floor_line(apple.get_feet_position().y, apple.direction.y, apple.motion.shaft).found:
 		options.append(CrabbyBasic2D.Pick.STRAIGHT)
 	else:
 		options.append(CrabbyBasic2D.Pick.REVERSE)

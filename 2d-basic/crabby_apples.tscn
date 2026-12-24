@@ -61,5 +61,3 @@ stream = ExtResource("10_clank")
 process_mode = 3
 stream = ExtResource("11_tada")
 
-[connection signal="dig" from="Shoveler" to="." method="_on_shoveler_dig"]
-[connection signal="smash" from="Shoveler" to="." method="_on_shoveler_smash"]

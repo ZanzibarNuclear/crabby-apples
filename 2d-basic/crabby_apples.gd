@@ -13,7 +13,6 @@ const START_LIVES := 3
 @onready var ui: CrabbyUIBasic2D = $CrabbyUI
 @onready var camera: CrabbyCameraBasic2D = $CrabbyCamera
 @onready var shoveler: ShovelerBasic2D = $Shoveler
-@onready var theme_music: AudioStreamPlayer = $ThemeSong
 @onready var splat_sound: AudioStreamPlayer = $SplatSound
 @onready var dig_sound: AudioStreamPlayer = $DiggingSound
 @onready var smash_sound: AudioStreamPlayer = $SmashingSound
@@ -39,6 +38,8 @@ func _ready() -> void:
 	shoveler.landed.connect(_on_shoveler_landed)
 	shoveler.dig_began.connect(_on_shoveler_dig_began)
 	shoveler.smash_began.connect(_on_shoveler_smash_began)
+	shoveler.dig.connect(_on_shoveler_dig)
+	shoveler.smash.connect(_on_shoveler_smash)
 	ui.restart_confirmed.connect(_on_restart_confirmed)
 	ui.restart_canceled.connect(_on_restart_canceled)
 	ui.random_confirmed.connect(_on_random_confirmed)
@@ -70,6 +71,24 @@ func stuck_apple_in(cell: Vector2i) -> CrabbyBasic2D:
 
 func remember_apple(apple: CrabbyBasic2D) -> void:
 	_apples.append(apple)
+
+func uses_random_layout() -> bool:
+	return _random_run
+
+func rolled_layout() -> LevelDefinitionBasic2D:
+	return _rolled
+
+func register_apple(apple: CrabbyBasic2D) -> void:
+	remember_apple(apple)
+	apple.splatted.connect(_on_apple_splatted.bind(apple))
+	apple.chained.connect(_on_apple_chained)
+	apple.tree_exited.connect(_on_apple_gone.bind(apple))
+
+func escaping_apple_in(cell: Vector2i) -> CrabbyBasic2D:
+	for apple in live_apples():
+		if apple.is_escaping() and apple.hole_cell() == cell:
+			return apple
+	return null
 
 func _refresh_pause() -> void:
 	if not is_inside_tree():
@@ -285,9 +304,8 @@ func _on_shoveler_smash_began() -> void:
 	if _round_over:
 		return
 	var cell := _cell_ahead()
-	for apple in live_apples():
-		if apple.is_escaping() and apple.hole_cell() == cell:
-			return
+	if escaping_apple_in(cell) != null:
+		return
 	if stuck_apple_in(cell) != null:
 		smash_sound.play()
 	else:
@@ -297,9 +315,8 @@ func _on_shoveler_smash() -> void:
 	if _round_over:
 		return
 	var cell := _cell_ahead()
-	for apple in live_apples():
-		if apple.is_escaping() and apple.hole_cell() == cell:
-			return
+	if escaping_apple_in(cell) != null:
+		return
 	var stuck := stuck_apple_in(cell)
 	if not board.fill_step(cell):
 		return

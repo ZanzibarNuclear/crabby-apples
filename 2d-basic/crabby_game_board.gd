@@ -109,6 +109,41 @@ func hitbox_at(body: Node2D, origin: Vector2) -> Rect2:
 func hitbox_of(body: Node2D) -> Rect2:
 	return hitbox_at(body, body.global_position)
 
+func overlap_width(a: Node2D, b: Node2D) -> float:
+	var mine := hitbox_of(a)
+	var theirs := hitbox_of(b)
+	var left: float = maxf(mine.position.x, theirs.position.x)
+	var right: float = minf(mine.end.x, theirs.end.x)
+	return right - left
+
+# Push two bodies apart on x. half_share splits the overlap evenly.
+func nudge_apart_x(leader: Node2D, other: Node2D, margin: float = 1.0, half_share: bool = false) -> void:
+	var overlap: float = overlap_width(leader, other)
+	if overlap <= 0.0:
+		return
+	var push: float = overlap * 0.5 + margin if half_share else overlap + margin
+	if leader.global_position.x <= other.global_position.x:
+		leader.global_position.x -= push
+	else:
+		leader.global_position.x += push
+
+func overlap_height(a: Node2D, b: Node2D) -> float:
+	var mine := hitbox_of(a)
+	var theirs := hitbox_of(b)
+	var top: float = maxf(mine.position.y, theirs.position.y)
+	var bottom: float = minf(mine.end.y, theirs.end.y)
+	return bottom - top
+
+func nudge_apart_y(leader: Node2D, other: Node2D, margin: float = 1.0, half_share: bool = false) -> void:
+	var overlap: float = overlap_height(leader, other)
+	if overlap <= 0.0:
+		return
+	var push: float = overlap * 0.5 + margin if half_share else overlap + margin
+	if leader.global_position.y <= other.global_position.y:
+		leader.global_position.y -= push
+	else:
+		leader.global_position.y += push
+
 func _atlas(cell: Vector2i) -> Vector2i:
 	if tiles.get_cell_source_id(cell) == -1:
 		return Vector2i(-1, -1)
