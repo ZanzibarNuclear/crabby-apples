@@ -2,7 +2,7 @@
 class_name LevelDefinitionBasic2D
 extends Resource
 
-# One round inside levels/levels.tres.
+# One round inside 2d-basic/levels.tres.
 # The round number is its place in that list: the first round is level 1.
 # fixed shows the apple grid. random is rolled when the round starts:
 # a new shoveler spot, and a new set of apples, up to max_apples.

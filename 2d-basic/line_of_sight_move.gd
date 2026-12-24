@@ -13,12 +13,7 @@ var _random := RandomMoveBasic2D.new()
 var _focused := false
 
 func tick(apple: Node) -> void:
-	var sees := _sees_shoveler(apple)
-	if sees and not _focused:
-		print("Crabby on ", apple._floor_name(), " sees the Shoveler and holds course.")
-	elif _focused and not sees:
-		print("Crabby on ", apple._floor_name(), " loses sight of the Shoveler.")
-	_focused = sees
+	_focused = _sees_shoveler(apple)
 
 func pick(apple: Node, point_kind: String, options: Array[int]) -> int:
 	if _focused and options.has(CrabbyBasic2D.Pick.STRAIGHT):
@@ -48,10 +43,8 @@ func _look_along_ladder(apple: Node, shoveler: Node2D, options: Array[int]) -> i
 		return -1
 	var mine: Vector2 = apple.get_feet_position()
 	if his.y < mine.y - FLOOR_SLACK and options.has(CrabbyBasic2D.Pick.UP):
-		print("Crabby on ", apple._floor_name(), " looks up the ladder and climbs.")
 		return CrabbyBasic2D.Pick.UP
 	if his.y > mine.y + FLOOR_SLACK and options.has(CrabbyBasic2D.Pick.DOWN):
-		print("Crabby on ", apple._floor_name(), " looks down the ladder and climbs.")
 		return CrabbyBasic2D.Pick.DOWN
 	return -1
 
@@ -61,10 +54,8 @@ func _look_along_floor(apple: Node, shoveler: Node2D, options: Array[int]) -> in
 	if not _on_same_floor(apple, mine, his):
 		return -1
 	if his.x < mine.x and options.has(CrabbyBasic2D.Pick.LEFT):
-		print("Crabby on ", apple._floor_name(), " looks along the floor and goes left.")
 		return CrabbyBasic2D.Pick.LEFT
 	if his.x > mine.x and options.has(CrabbyBasic2D.Pick.RIGHT):
-		print("Crabby on ", apple._floor_name(), " looks along the floor and goes right.")
 		return CrabbyBasic2D.Pick.RIGHT
 	return -1
 

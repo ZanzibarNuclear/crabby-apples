@@ -151,7 +151,6 @@ func _process(delta: float) -> void:
 	if direction.y == 0 and _find_hole():
 		if board.is_hole(_hole) and _hole_taken(_hole):
 			direction = -direction
-			print("Crabby on ", _floor_name(), " turns around.")
 			_seen_x = global_position.x
 			return
 		_approach_hole(SPEED * delta)
@@ -197,7 +196,6 @@ func _approach_hole(distance: float) -> void:
 		if board.is_hole(_hole):
 			if _hole_taken(_hole):
 				direction = -direction
-				print("Crabby on ", _floor_name(), " turns around.")
 				return
 			_begin_fall()
 		else:
@@ -212,7 +210,6 @@ func _begin_fill() -> void:
 	_fill_wait = FILL_BEAT
 	global_position.x = float(board.cell_x(_hole))
 	_floor = board.floor_number(_hole)
-	print("Crabby on ", _floor_name(), " stops to fill.")
 
 func _fill(delta: float) -> void:
 	global_position.x = float(board.cell_x(_hole))
@@ -232,7 +229,6 @@ func _fill(delta: float) -> void:
 		_fill_wait = FILL_BEAT
 		return
 	_filling = false
-	print("Crabby on ", _floor_name(), " fills it in and keeps going.")
 
 func _begin_fall() -> void:
 	_falling = true
@@ -242,7 +238,6 @@ func _begin_fall() -> void:
 	global_position.x = _fall_x
 	_stuck_y = board.floor_line(_hole) + STUCK_BELOW
 	_floor = board.floor_number(_hole)
-	print("Crabby on ", _floor_name(), " falls in.")
 	if global_position.y >= _stuck_y:
 		_stick()
 
@@ -261,7 +256,6 @@ func _stick() -> void:
 	_stuck = true
 	_wriggle_left = wriggle_time
 	_set_stuck_hitbox(true)
-	print("Crabby on ", _floor_name(), " is stuck.")
 
 func _tick_stuck(delta: float) -> void:
 	_wriggle_left -= delta
@@ -273,13 +267,11 @@ func _begin_escape() -> void:
 	_stuck = false
 	_escaping = true
 	_escape_fills = 0
-	print("Crabby on ", _floor_name(), " wriggles free.")
 
 # A dig beside a stuck apple lets him climb out at once. Smash cannot stop that.
 func hurry_escape() -> void:
 	if not _stuck:
 		return
-	print("Crabby on ", _floor_name(), " is helped out of the hole.")
 	_begin_escape()
 
 func _climb_out(delta: float) -> void:
@@ -301,7 +293,6 @@ func _climb_out(delta: float) -> void:
 	_set_stuck_hitbox(false)
 	_floor = board.floor_number(_hole)
 	direction = Vector2i.LEFT if randi() % 2 == 0 else Vector2i.RIGHT
-	print("Crabby on ", _floor_name(), " is out and dangerous again.")
 
 func is_stuck() -> bool:
 	return _stuck
@@ -311,9 +302,6 @@ func is_escaping() -> bool:
 
 func is_falling() -> bool:
 	return _falling
-
-func is_stunned() -> bool:
-	return _stunned
 
 func is_harmless() -> bool:
 	return _stuck or _escaping or _falling or _dying or _stunned
@@ -340,13 +328,11 @@ func smash_through() -> void:
 	_fall_x = global_position.x
 	_smash_floor = board.floor_number(_hole)
 	_set_stuck_hitbox(true)
-	print("Crabby on ", _floor_name(), " is smashed through.")
 
 # The apple looks up and eats a Shoveler who fell on him.
 func eat_shoveler() -> void:
 	_marching = false
 	$AnimatedSprite2D.rotation = -PI / 2.0
-	print("Crabby on ", _floor_name(), " turns his mouth up and eats the Shoveler.")
 
 func _death_drop(delta: float) -> void:
 	global_position.x = _fall_x
@@ -365,7 +351,6 @@ func _death_drop(delta: float) -> void:
 		caught.smash_through()
 		board.close_hole(caught.hole_cell())
 		chained.emit()
-		print("Crabby lands on the apple below and knocks it through.")
 	_land_knock_through()
 
 # Floors covered since the smash. Hitting a stuck apple or a solid floor
@@ -382,11 +367,10 @@ func _land_knock_through() -> void:
 	# A survivor never stays in a hole. An open hole lets him keep falling.
 	var here: Vector2i = board.feet_cell(get_feet_position())
 	if board.is_hole(here):
-		print("Crabby on ", _floor_name(), " survives and falls through the hole.")
 		return
-	_begin_stun(fallen)
+	_begin_stun()
 
-func _begin_stun(fallen: int) -> void:
+func _begin_stun() -> void:
 	_falling = false
 	_dying = false
 	_stunned = true
@@ -397,14 +381,12 @@ func _begin_stun(fallen: int) -> void:
 	_floor = board.floor_number(board.feet_cell(get_feet_position()))
 	if direction.y != 0:
 		direction = Vector2i.LEFT if randi() % 2 == 0 else Vector2i.RIGHT
-	print("Crabby on ", _floor_name(), " falls ", fallen, " and is stunned.")
 
 func _tick_stun(delta: float) -> void:
 	_stun_left -= delta
 	if _stun_left > 0.0:
 		return
 	_stunned = false
-	print("Crabby on ", _floor_name(), " wakes and is dangerous again.")
 	var here := _cell_here()
 	if board.is_hole(here):
 		_hole = here
@@ -421,10 +403,9 @@ func _fill_passed_holes() -> void:
 		var hole := Vector2i(_hole.x, y)
 		if board.is_hole(hole) and global_position.y >= board.floor_line(hole) + STUCK_BELOW:
 			board.close_hole(hole)
-			print("Crabby falls through and the hole closes.")
 
 func _hole_taken(cell: Vector2i) -> bool:
-	for other in get_tree().get_nodes_in_group("crabby"):
+	for other in _live_apples():
 		if other == self:
 			continue
 		if other.hole_cell() != cell:
@@ -440,7 +421,7 @@ func is_dying() -> bool:
 func _stuck_apple_below() -> Area2D:
 	var bounds: Rect2i = board.used_cells()
 	for y in range(_hole.y + 1, bounds.position.y + bounds.size.y):
-		for other in get_tree().get_nodes_in_group("crabby"):
+		for other in _live_apples():
 			if other != self and other.is_stuck() and other.hole_cell() == Vector2i(_hole.x, y):
 				return other
 	return null
@@ -451,7 +432,6 @@ func _splat() -> void:
 	_set_stuck_hitbox(false)
 	$AnimatedSprite2D.play("splat")
 	splatted.emit()
-	print("Crabby on ", _floor_name(), " falls to his death.")
 
 func _on_animation_finished() -> void:
 	if $AnimatedSprite2D.animation == "splat":
@@ -580,7 +560,6 @@ func _choose(point: Choice) -> void:
 	var pick := _pick(point, _options(point))
 	if pick < 0:
 		return
-	_announce(pick)
 	_apply(point, pick)
 
 # Straight means keep this direction. The point is now behind him,
@@ -690,35 +669,15 @@ func floors_to_splat() -> int:
 
 func _pick(point: Choice, options: Array[int]) -> int:
 	if options.is_empty():
-		print("Crabby on ", _floor_name(), " has nowhere to go.")
 		return -1
 	return move.pick(self, point.kind, options)
 
-func _announce(pick: int) -> void:
-	var where := _floor_name()
-	if pick == Pick.UP:
-		print("Crabby on ", where, " goes up.")
-	elif pick == Pick.DOWN:
-		print("Crabby on ", where, " goes down.")
-	elif pick == Pick.LEFT:
-		print("Crabby on ", where, " steps off to the left.")
-	elif pick == Pick.RIGHT:
-		print("Crabby on ", where, " steps off to the right.")
-	elif pick == Pick.STRAIGHT:
-		if direction.y != 0:
-			print("Crabby on ", where, " keeps climbing.")
-		else:
-			print("Crabby on ", where, " keeps going.")
-	elif pick == Pick.REVERSE:
-		if direction.y != 0:
-			print("Crabby on ", where, " climbs back the other way.")
-		else:
-			print("Crabby on ", where, " turns around.")
-
-func _floor_name() -> String:
-	if _floor <= 0:
-		return "the ground"
-	return "floor %d" % _floor
+func _live_apples() -> Array[CrabbyBasic2D]:
+	var game := get_parent()
+	if game == null or not game.has_method("live_apples"):
+		var none: Array[CrabbyBasic2D] = []
+		return none
+	return game.live_apples()
 
 func _on_area_entered(area: Area2D) -> void:
 	# Wedged, filling, or on the way down. The other apple still turns from his own bump.
@@ -731,10 +690,8 @@ func _on_area_entered(area: Area2D) -> void:
 	if vertical:
 		_separate_y(area)
 		global_position.x = _ladder_x()
-		print("Crabby on ", _floor_name(), " bumps someone and climbs the other way.")
 	else:
 		_separate_from(area)
-		print("Crabby on ", _floor_name(), " bumps someone and turns around.")
 	_seen_x = global_position.x
 
 func _separate_from(other: Node2D) -> void:

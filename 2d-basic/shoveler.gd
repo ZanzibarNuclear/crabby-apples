@@ -53,6 +53,7 @@ var _lineup_opening := false
 var _started := false
 var _dead := false
 var _start := Vector2.ZERO
+var _just_pressed := {}
 
 func _ready():
 	_start = global_position
@@ -71,14 +72,12 @@ func _match_shovel_loop() -> void:
 	frames.set_animation_speed("shovel", units / SHOVEL_BEAT)
 
 func go_left():
-	print("Left over.")
 	direction = Vector2i.LEFT
 	speed = NORMAL_SPEED
 	$ShovelerSprite.flip_h = false
 	_note_first_step()
 
 func go_right():
-	print("All the right moves.")
 	direction = Vector2i.RIGHT
 	speed = NORMAL_SPEED
 	$ShovelerSprite.flip_h = true
@@ -131,7 +130,21 @@ func reset_round() -> void:
 	global_position = _start
 	face_front()
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_echo() or not event.is_pressed():
+		return
+	for action in ["ui_left", "ui_right", "ui_up", "ui_down", "dig", "smash"]:
+		if event.is_action_pressed(action):
+			_just_pressed[action] = true
+
+func _just(action: String) -> bool:
+	return _just_pressed.get(action, false)
+
 func _process(delta):
+	_tick(delta)
+	_just_pressed.clear()
+
+func _tick(delta: float) -> void:
 	if _dead or board == null:
 		return
 	if _apple_body_touch():
@@ -157,15 +170,14 @@ func _process(delta):
 func _hold_shovel() -> bool:
 	if $ShovelTimer.is_stopped():
 		return false
-	if Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_right"):
+	if _just("ui_left") or _just("ui_right"):
 		_stop_shovel()
-		print("That hole can wait.")
 		return false
 	return true
 
 # Left or right gives up the walk to the hole and he just walks.
 func _give_up_lineup() -> bool:
-	if Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_right"):
+	if _just("ui_left") or _just("ui_right"):
 		_lining_up = false
 		return true
 	return false
@@ -174,24 +186,24 @@ func _walk(delta: float) -> void:
 	# Dig, smash, and ladders need him standing. A hole lip still counts as standing.
 	var on_floor: bool = board.is_walkable(get_feet_position())
 	if on_floor:
-		if Input.is_action_just_pressed("dig"):
+		if _just("dig"):
 			var stuck := _stuck_apple_for_dig()
 			if stuck != null:
 				stuck.hurry_escape()
 				return
 			if _begin_lineup(true):
 				return
-		elif Input.is_action_just_pressed("smash"):
+		elif _just("smash"):
 			if _begin_lineup(false):
 				return
 
-	if Input.is_action_just_pressed("ui_left"):
+	if _just("ui_left"):
 		go_left()
-	elif Input.is_action_just_pressed("ui_right"):
+	elif _just("ui_right"):
 		go_right()
-	elif on_floor and Input.is_action_just_pressed("ui_up"):
+	elif on_floor and _just("ui_up"):
 		_try_vertical(Vector2i.UP)
-	elif on_floor and Input.is_action_just_pressed("ui_down"):
+	elif on_floor and _just("ui_down"):
 		_try_vertical(Vector2i.DOWN)
 
 	if _climbing or speed == 0 or direction.y != 0:
@@ -237,7 +249,6 @@ func _start_fall(x: float) -> void:
 	global_position = feet
 	$ShovelerSprite.flip_h = false
 	_hold_fall_frame(0)
-	print("Down he goes!")
 
 func _fall(delta: float) -> void:
 	_hold_fall_frame(0)
@@ -264,7 +275,6 @@ func _fall(delta: float) -> void:
 	if apple != null and _landed_on(apple, land_y):
 		board.close_hole(apple.hole_cell())
 		apple.smash_through()
-		print("Landed on that apple and pushed it through.")
 	_start_landing()
 
 # A stuck or rising apple in a hole below him catches the fall.
@@ -274,7 +284,7 @@ func _hole_apple_under(feet: Vector2) -> Area2D:
 	var bounds: Rect2i = board.used_cells()
 	for y in range(cell.y, bounds.position.y + bounds.size.y):
 		var spot := Vector2i(cell.x, y)
-		for other in get_tree().get_nodes_in_group("crabby"):
+		for other in _live_apples():
 			if other.hole_cell() != spot:
 				continue
 			if other.is_stuck() and other.hole_floor_y() >= feet.y - 0.001:
@@ -292,13 +302,11 @@ func _landed_on(apple: Area2D, land_y: float) -> bool:
 
 func _dangerous_apple_here() -> Area2D:
 	var mine: Rect2 = board.hitbox_of(self)
-	for apple in get_tree().get_nodes_in_group("crabby"):
+	for apple in _live_apples():
 		if apple.is_harmless():
 			continue
 		var hit: Rect2 = apple.body_hitbox().intersection(mine)
 		if hit.size.x > 0.0 and hit.size.y > 0.0:
-			return apple
-		if absf(apple.global_position.x - global_position.x) <= 12.0 and absf(apple.global_position.y - global_position.y) <= 2.0:
 			return apple
 	return null
 
@@ -312,7 +320,6 @@ func _start_landing() -> void:
 	_land_left = frames.get_frame_duration("fall", 1) / frames.get_animation_speed("fall")
 	_hold_fall_frame(1)
 	landed.emit()
-	print("Ooof.")
 
 func _tick_landing(delta: float) -> void:
 	_land_left -= delta
@@ -362,19 +369,15 @@ func _set_climb_dir(dir: Vector2i) -> void:
 	if _climb_dir == dir:
 		return
 	_climb_dir = dir
-	if dir == Vector2i.UP:
-		print("Up, up, and away.")
-	else:
-		print("Going down, down, down.")
 
 func _climb(delta: float) -> void:
-	if Input.is_action_just_pressed("ui_up") and board.can_climb(get_feet_position(), Vector2i.UP):
+	if _just("ui_up") and board.can_climb(get_feet_position(), Vector2i.UP):
 		_set_climb_dir(Vector2i.UP)
-	elif Input.is_action_just_pressed("ui_down") and board.can_climb(get_feet_position(), Vector2i.DOWN):
+	elif _just("ui_down") and board.can_climb(get_feet_position(), Vector2i.DOWN):
 		_set_climb_dir(Vector2i.DOWN)
-	if Input.is_action_just_pressed("ui_left"):
+	if _just("ui_left"):
 		_dismount = Vector2i.LEFT
-	elif Input.is_action_just_pressed("ui_right"):
+	elif _just("ui_right"):
 		_dismount = Vector2i.RIGHT
 
 	var cell: Vector2i = board.feet_cell(get_feet_position())
@@ -495,7 +498,6 @@ func _begin_lineup(opening: bool) -> bool:
 				break
 			target += direction
 	if not found:
-		print("No work left there.")
 		return false
 	_lining_up = true
 	_lineup_x = _stand_x(target)
@@ -539,13 +541,10 @@ func _finish_lineup() -> void:
 	var cell: Vector2i = board.target_cell(get_feet_position(), direction)
 	var scoops: int = board.scoops_left(cell, _lineup_opening)
 	if scoops <= 0:
-		print("No work left there.")
 		return
 	if _lineup_opening:
-		print("I can dig it.")
 		_start_shovel(dig, scoops)
 	else:
-		print("Die, rotten apple! Die!")
 		_start_shovel(smash, scoops)
 
 func _tile_width() -> float:
@@ -614,7 +613,6 @@ func _on_shovel_timer_timeout():
 		_begin_swing()
 		return
 	_stop_shovel()
-	print("Rest your weary shovel, Shovel Man.")
 
 func _keep_inside_board() -> void:
 	var rect: Rect2 = board.hitbox_of(self)
@@ -631,33 +629,33 @@ func _keep_inside_board() -> void:
 	position += push
 	
 func _on_area_entered(area: Area2D) -> void:
-	print(area.name)
-	if area.is_in_group("crabby"):
-		if area.is_harmless():
-			_bump_harmless(area)
-			return
-		_apple_body_touch()
+	if not area.is_in_group("crabby"):
 		return
-	var overlap: Rect2 = board.hitbox_of(self).intersection(board.hitbox_of(area))
-	position -= Vector2(direction) * (overlap.size + Vector2.ONE)
-	speed = 0
-	print("Who is touching me? What madness is this?")
+	if area.is_harmless():
+		_bump_harmless(area)
+		return
+	_apple_body_touch()
 
 # Only the red body kills him. A stem or a leg can touch and he lives.
 func _apple_body_touch() -> bool:
 	var mine: Rect2 = board.hitbox_of(self)
-	for apple in get_tree().get_nodes_in_group("crabby"):
+	for apple in _live_apples():
 		if apple.is_harmless():
 			continue
 		var hit: Rect2 = apple.body_hitbox().intersection(mine)
 		if hit.size.x > 0.0 and hit.size.y > 0.0:
 			if _falling:
 				apple.eat_shoveler()
-			else:
-				print("OUCH!! ", apple.name, " got me. Feeling...weakened...")
 			die()
 			return true
 	return false
+
+func _live_apples() -> Array[CrabbyBasic2D]:
+	var game := get_parent()
+	if game == null or not game.has_method("live_apples"):
+		var none: Array[CrabbyBasic2D] = []
+		return none
+	return game.live_apples()
 
 # Stuck on this floor, the apple stops him. So does one falling into the
 # hole beside him: that is the moment to smash, not to walk off.
@@ -668,14 +666,12 @@ func _bump_harmless(apple: Area2D) -> void:
 	if _apple_in_his_hole(apple):
 		speed = 0
 		_separate_from(apple)
-		print("That apple is stuck. I'll smash it.")
 		return
 	if direction == Vector2i.RIGHT:
 		go_left()
 	else:
 		go_right()
 	_separate_from(apple)
-	print("Bumped a helpless apple and turned around.")
 
 func _separate_from(apple: Area2D) -> void:
 	var mine: Rect2 = board.hitbox_of(self)
@@ -702,7 +698,7 @@ func _apple_in_his_hole(apple: Area2D) -> bool:
 	return hole.y == here.y and absi(hole.x - here.x) == 1
 
 func _stuck_apple_in(cell: Vector2i) -> Area2D:
-	for apple in get_tree().get_nodes_in_group("crabby"):
+	for apple in _live_apples():
 		if apple.is_stuck() and apple.hole_cell() == cell:
 			return apple
 	return null

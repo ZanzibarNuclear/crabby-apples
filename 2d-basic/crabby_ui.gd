@@ -12,6 +12,7 @@ signal random_confirmed
 signal random_canceled
 signal quit_confirmed
 signal quit_canceled
+signal help_changed
 
 @onready var _level: Label = $Frame/TopBar/Stats/Level
 @onready var _score: Label = $Frame/TopBar/Stats/Score
@@ -27,6 +28,7 @@ signal quit_canceled
 @onready var _quit_confirm: ConfirmationDialog = $Quit
 # Help is exclusive, so it steps aside while quit asks. No puts it back.
 var _restore_help := false
+var _help_open := false
 
 func _ready() -> void:
 	_restart_confirm.confirmed.connect(func() -> void: restart_confirmed.emit())
@@ -35,6 +37,9 @@ func _ready() -> void:
 	_random_confirm.canceled.connect(func() -> void: random_canceled.emit())
 	_quit_confirm.confirmed.connect(func() -> void: quit_confirmed.emit())
 	_quit_confirm.canceled.connect(_on_quit_dialog_canceled)
+	_controls.confirmed.connect(_on_help_closed)
+	_controls.canceled.connect(_on_help_closed)
+	_controls.close_requested.connect(_on_help_closed)
 	_help_button.pressed.connect(show_help)
 	set_message(OPENING_MESSAGE)
 	# Help opens by itself only this once. Later games wait for ? or H.
@@ -91,13 +96,16 @@ func is_asking_random() -> bool:
 func ask_quit() -> void:
 	if _quit_confirm.visible:
 		return
-	_restore_help = _controls.visible
+	_restore_help = is_help_visible()
 	if _restore_help:
 		hide_help()
 	_quit_confirm.popup_centered()
 
 func is_asking_quit() -> bool:
 	return _quit_confirm.visible
+
+func is_help_visible() -> bool:
+	return _help_open or _controls.visible
 
 func _on_quit_dialog_canceled() -> void:
 	if _restore_help:
@@ -106,11 +114,24 @@ func _on_quit_dialog_canceled() -> void:
 	quit_canceled.emit()
 
 func show_help() -> void:
+	if _help_open:
+		return
+	_help_open = true
+	help_changed.emit()
 	_fit_help.call_deferred()
 
 func _fit_help() -> void:
+	if not _help_open:
+		return
 	var fit := Vector2i(_controls.get_contents_minimum_size())
 	_controls.popup_centered(fit)
 
 func hide_help() -> void:
+	if not _help_open and not _controls.visible:
+		return
+	_help_open = false
 	_controls.hide()
+	help_changed.emit()
+
+func _on_help_closed() -> void:
+	hide_help()

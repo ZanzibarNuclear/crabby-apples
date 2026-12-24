@@ -13,20 +13,6 @@ enum Facing { LEFT, RIGHT }
 @export_range(0, 9) var column: int = 0
 @export var facing: Facing = Facing.LEFT
 
-func kind_name() -> String:
-	match kind:
-		Kind.GOLDEN:
-			return "golden"
-		Kind.GREEN:
-			return "green"
-		_:
-			return "rotten"
-
-func facing_name() -> String:
-	if facing == Facing.RIGHT:
-		return "right"
-	return "left"
-
 func facing_dir() -> Vector2i:
 	if facing == Facing.RIGHT:
 		return Vector2i.RIGHT

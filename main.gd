@@ -5,12 +5,15 @@ var current_level: Node = null
 var active_level = 0
 
 func _ready() -> void:
-	print("Shall we play a game?")
 	load_level(active_level)
 
 func load_level(index: int) -> void:
+	if index < 0 or index >= levels.size() or levels[index] == null:
+		return
 	if current_level:
+		remove_child(current_level)
 		current_level.queue_free()
+		current_level = null
 	current_level = levels[index].instantiate()
 	add_child(current_level)
 	active_level = index

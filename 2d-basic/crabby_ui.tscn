@@ -133,6 +133,7 @@ Button/styles/pressed = SubResource("StyleBoxFlat_choice_pressed")
 Label/colors/font_color = Color(0.96, 0.86, 0.62, 1)
 
 [node name="CrabbyUI" type="CanvasLayer" unique_id=182659645]
+process_mode = 3
 script = ExtResource("1_ui")
 
 [node name="Frame" type="Control" parent="." unique_id=223271201]
@@ -291,6 +292,7 @@ theme_override_styles/focus = SubResource("StyleBoxFlat_help_hover")
 text = "?"
 
 [node name="ControlsHelp" type="AcceptDialog" parent="." unique_id=1524782859]
+process_mode = 3
 title = "Crabby Apples"
 borderless = true
 theme = SubResource("Theme_dialog")
@@ -338,32 +340,29 @@ texture = ExtResource("5_right")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Row2" type="BoxContainer" parent="ControlsHelp/Column" unique_id=2024325288]
-layout_mode = 2
-
-[node name="Actions" type="HBoxContainer" parent="ControlsHelp/Column/Row2" unique_id=1851809778]
+[node name="Actions" type="HBoxContainer" parent="ControlsHelp/Column" unique_id=1851809778]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Dig" type="Label" parent="ControlsHelp/Column/Row2/Actions" unique_id=536460546]
+[node name="Dig" type="Label" parent="ControlsHelp/Column/Actions" unique_id=536460546]
 layout_mode = 2
 size_flags_vertical = 3
 text = "(D)ig"
 vertical_alignment = 1
 
-[node name="Smash" type="Label" parent="ControlsHelp/Column/Row2/Actions" unique_id=865172091]
+[node name="Smash" type="Label" parent="ControlsHelp/Column/Actions" unique_id=865172091]
 layout_mode = 2
 size_flags_vertical = 3
 text = "(S)mash"
 vertical_alignment = 1
 
-[node name="Play" type="Label" parent="ControlsHelp/Column/Row2/Actions" unique_id=1428534729]
+[node name="Play" type="Label" parent="ControlsHelp/Column/Actions" unique_id=1428534729]
 layout_mode = 2
 size_flags_vertical = 3
 text = "(P)lay"
 vertical_alignment = 1
 
-[node name="Quit" type="Label" parent="ControlsHelp/Column/Row2/Actions" unique_id=1428534730]
+[node name="Quit" type="Label" parent="ControlsHelp/Column/Actions" unique_id=1428534730]
 layout_mode = 2
 size_flags_vertical = 3
 text = "(Q)uit"

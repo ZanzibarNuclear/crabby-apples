@@ -131,13 +131,10 @@ func is_ground_floor(cell: Vector2i) -> bool:
 	return GROUND_FLOOR_TILES.has(_atlas(cell))
 
 func dig_step(cell: Vector2i) -> bool:
-	print("Are we digging, or not?")
 	var stage := _get_stage(cell)
 	if is_ground_floor(cell) or stage == -1 or stage >= FLOOR_STAGES.size() - 1:
-		print("Not digging.")
 		return false
 	tiles.set_cell(cell, tiles.get_cell_source_id(cell), FLOOR_STAGES[stage + 1])
-	print("Digged it.")
 	return true
 
 func fill_step(cell: Vector2i) -> bool:
@@ -273,9 +270,6 @@ func _is_standable(cell: Vector2i) -> bool:
 
 func is_ladder_top(cell: Vector2i) -> bool:
 	return _atlas(cell) == LADDER_TOP
-
-func is_ladder_middle(cell: Vector2i) -> bool:
-	return _atlas(cell) == LADDER_MIDDLE
 
 func is_ladder_bottom(cell: Vector2i) -> bool:
 	return LADDER_BOTTOMS.has(_atlas(cell))
