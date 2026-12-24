@@ -1,0 +1,48 @@
+[gd_scene format=3 uid="uid://bvwatpsiord25"]
+
+[ext_resource type="Script" uid="uid://dyvjplojx62p7" path="res://2d-basic/crabby.gd" id="1_jw1je"]
+[ext_resource type="Texture2D" uid="uid://b3iiq37pdenhf" path="res://art/2d/rotten-apple1.png" id="1_ypo8m"]
+[ext_resource type="Texture2D" uid="uid://jxwu7tj8llvt" path="res://art/2d/rotten-apple3.png" id="2_c2dbt"]
+[ext_resource type="Texture2D" uid="uid://cm1ok3u7t6igw" path="res://art/2d/rotten-apple2.png" id="2_jw1je"]
+[ext_resource type="Texture2D" uid="uid://8bci4uw0uced" path="res://art/2d/rotten-apple4.png" id="3_2ijna"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_ft6lv"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_c2dbt")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_2ijna")
+}],
+"loop": 0,
+"name": &"splat",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_ypo8m")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2_jw1je")
+}],
+"loop": 1,
+"name": &"wriggle",
+"speed": 5.0
+}]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_dilhm"]
+size = Vector2(18, 12)
+
+[node name="Crabby" type="Area2D" unique_id=343961031]
+script = ExtResource("1_jw1je")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=446509653]
+position = Vector2(0, -15)
+sprite_frames = SubResource("SpriteFrames_ft6lv")
+animation = &"wriggle"
+autoplay = "wriggle"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=942850977]
+position = Vector2(0, -18)
+shape = SubResource("RectangleShape2D_dilhm")

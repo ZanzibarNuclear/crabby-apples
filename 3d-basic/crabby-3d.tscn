@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://bkw3a12egjhff"]
+
+[node name="Crabby3d" type="Node3D" unique_id=1480827470]
+
+[node name="Label" type="Label" parent="." unique_id=874217842]
+offset_right = 40.0
+offset_bottom = 23.0
+text = "Crabby Apples in 3D"

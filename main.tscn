@@ -1,8 +1,11 @@
 [gd_scene format=3 uid="uid://c136bwg716vd0"]
 
 [ext_resource type="Script" uid="uid://bex0ldta55osj" path="res://main.gd" id="1_0xm2m"]
-[ext_resource type="PackedScene" uid="uid://4j08h46ex2tx" path="res://crabby_apples.tscn" id="2_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://4j08h46ex2tx" path="res://2d-basic/crabby_apples.tscn" id="2_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://c78ujpjppibkh" path="res://2d-physics/crabby-physics.tscn" id="3_1bvp3"]
+[ext_resource type="PackedScene" uid="uid://bkw3a12egjhff" path="res://3d-basic/crabby-3d.tscn" id="4_lquwl"]
 
 [node name="Main" type="Node2D" unique_id=412257698]
+process_mode = 3
 script = ExtResource("1_0xm2m")
-levels = Array[PackedScene]([ExtResource("2_0xm2m")])
+levels = Array[PackedScene]([ExtResource("2_0xm2m"), ExtResource("3_1bvp3"), ExtResource("4_lquwl")])

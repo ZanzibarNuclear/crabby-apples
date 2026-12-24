@@ -1,0 +1,400 @@
+[gd_scene format=3 uid="uid://we5utm2x27wl"]
+
+[ext_resource type="Script" uid="uid://ddk7kvu0batob" path="res://2d-basic/crabby_ui.gd" id="1_ui"]
+[ext_resource type="FontFile" uid="uid://cney22rymxh0j" path="res://art/fonts/Rye-Regular.ttf" id="2_hhtao"]
+[ext_resource type="FontFile" uid="uid://buq1uyakj2rr6" path="res://art/fonts/Frijole-Regular.ttf" id="3_0fxly"]
+[ext_resource type="Texture2D" uid="uid://b78kqwh2c443r" path="res://art/fonts/rye_arrow_left.svg" id="4_left"]
+[ext_resource type="Texture2D" uid="uid://cxrsgr1xqjyuc" path="res://art/fonts/rye_arrow_right.svg" id="5_right"]
+[ext_resource type="Texture2D" uid="uid://cp17tdtbk4d5r" path="res://art/fonts/rye_arrow_up.svg" id="6_up"]
+[ext_resource type="Texture2D" uid="uid://iaajyces5evf" path="res://art/fonts/rye_arrow_down.svg" id="7_down"]
+[ext_resource type="Texture2D" uid="uid://cplv32g1bad44" path="res://art/2d/shovel-man-face-front.png" id="8_face"]
+
+[sub_resource type="Theme" id="Theme_body"]
+default_font = ExtResource("2_hhtao")
+default_font_size = 18
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar"]
+content_margin_left = 12.0
+content_margin_top = 6.0
+content_margin_right = 12.0
+content_margin_bottom = 6.0
+bg_color = Color(0.16, 0.1, 0.06, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_frame"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.45, 0.28, 0.14, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_help"]
+content_margin_left = 4.0
+content_margin_top = 2.0
+content_margin_right = 4.0
+content_margin_bottom = 2.0
+bg_color = Color(0.28, 0.17, 0.09, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.45, 0.28, 0.14, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_help_pressed"]
+content_margin_left = 4.0
+content_margin_top = 2.0
+content_margin_right = 4.0
+content_margin_bottom = 2.0
+bg_color = Color(0.12, 0.07, 0.04, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.45, 0.28, 0.14, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_help_hover"]
+content_margin_left = 4.0
+content_margin_top = 2.0
+content_margin_right = 4.0
+content_margin_bottom = 2.0
+bg_color = Color(0.4, 0.26, 0.14, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.45, 0.28, 0.14, 1)
+
+[sub_resource type="Theme" id="Theme_dialog"]
+default_font = ExtResource("2_hhtao")
+default_font_size = 14
+AcceptDialog/constants/buttons_separation = 5
+Label/colors/font_color = Color(0.96, 0.86, 0.62, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialog"]
+content_margin_left = 9.0
+content_margin_top = 8.0
+content_margin_right = 9.0
+content_margin_bottom = 6.0
+bg_color = Color(0.16, 0.1, 0.06, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.45, 0.28, 0.14, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_choice"]
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 4.0
+bg_color = Color(0.93, 0.88, 0.78, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.45, 0.28, 0.14, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_choice_hover"]
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 4.0
+bg_color = Color(0.98, 0.95, 0.88, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.45, 0.28, 0.14, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_choice_pressed"]
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 4.0
+bg_color = Color(0.72, 0.64, 0.5, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.45, 0.28, 0.14, 1)
+
+[sub_resource type="Theme" id="Theme_confirm"]
+default_font = ExtResource("2_hhtao")
+default_font_size = 18
+Button/colors/font_color = Color(0.16, 0.1, 0.06, 1)
+Button/colors/font_focus_color = Color(0.16, 0.1, 0.06, 1)
+Button/colors/font_hover_color = Color(0.16, 0.1, 0.06, 1)
+Button/colors/font_pressed_color = Color(0.16, 0.1, 0.06, 1)
+Button/styles/disabled = SubResource("StyleBoxFlat_choice")
+Button/styles/focus = SubResource("StyleBoxFlat_choice")
+Button/styles/hover = SubResource("StyleBoxFlat_choice_hover")
+Button/styles/normal = SubResource("StyleBoxFlat_choice")
+Button/styles/pressed = SubResource("StyleBoxFlat_choice_pressed")
+Label/colors/font_color = Color(0.96, 0.86, 0.62, 1)
+
+[node name="CrabbyUI" type="CanvasLayer" unique_id=182659645]
+process_mode = 3
+script = ExtResource("1_ui")
+
+[node name="Frame" type="Control" parent="." unique_id=223271201]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 5.0
+offset_top = 5.0
+offset_right = -5.0
+offset_bottom = -5.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = SubResource("Theme_body")
+
+[node name="TopBar" type="Panel" parent="Frame" unique_id=809948381]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 44.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bar")
+
+[node name="Title" type="Label" parent="Frame/TopBar" unique_id=133017061]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_right = 520.0
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.96, 0.86, 0.62, 1)
+theme_override_fonts/font = ExtResource("3_0fxly")
+theme_override_font_sizes/font_size = 24
+text = "Crabby Apples"
+vertical_alignment = 1
+
+[node name="Stats" type="HBoxContainer" parent="Frame/TopBar" unique_id=387599212]
+layout_mode = 1
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -320.0
+offset_right = -12.0
+grow_horizontal = 0
+grow_vertical = 2
+theme_override_constants/separation = 16
+alignment = 2
+
+[node name="Lives" type="HBoxContainer" parent="Frame/TopBar/Stats" unique_id=387599213]
+layout_mode = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="Spare1" type="TextureRect" parent="Frame/TopBar/Stats/Lives" unique_id=387599214]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+size_flags_vertical = 4
+texture_filter = 1
+texture = ExtResource("8_face")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Spare2" type="TextureRect" parent="Frame/TopBar/Stats/Lives" unique_id=387599215]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+size_flags_vertical = 4
+texture_filter = 1
+texture = ExtResource("8_face")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Level" type="Label" parent="Frame/TopBar/Stats" unique_id=1043743976]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.86, 0.62, 1)
+theme_override_font_sizes/font_size = 18
+text = "Level 1"
+vertical_alignment = 1
+
+[node name="Score" type="Label" parent="Frame/TopBar/Stats" unique_id=1222602550]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.86, 0.62, 1)
+theme_override_font_sizes/font_size = 18
+text = "Score 0"
+vertical_alignment = 1
+
+[node name="PlayArea" type="Panel" parent="Frame" unique_id=1189092811]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 44.0
+offset_right = -10.0
+offset_bottom = -52.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_frame")
+
+[node name="BottomBar" type="Panel" parent="Frame" unique_id=1124642525]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -52.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bar")
+
+[node name="Message" type="Label" parent="Frame/BottomBar" unique_id=858934533]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = 2.0
+offset_right = -52.0
+offset_bottom = 2.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.96, 0.86, 0.62, 1)
+theme_override_font_sizes/font_size = 20
+text = "Watch out! Apples are on the loose!!"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HelpButton" type="Button" parent="Frame/BottomBar" unique_id=126179467]
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -48.0
+offset_top = -18.0
+offset_right = -12.0
+offset_bottom = 18.0
+grow_horizontal = 0
+grow_vertical = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.96, 0.86, 0.62, 1)
+theme_override_colors/font_focus_color = Color(0.96, 0.86, 0.62, 1)
+theme_override_colors/font_pressed_color = Color(0.96, 0.86, 0.62, 1)
+theme_override_colors/font_hover_color = Color(0.96, 0.86, 0.62, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_help")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_help_pressed")
+theme_override_styles/hover = SubResource("StyleBoxFlat_help_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_help_hover")
+text = "?"
+
+[node name="ControlsHelp" type="AcceptDialog" parent="." unique_id=1524782859]
+process_mode = 3
+title = "Crabby Apples"
+borderless = true
+theme = SubResource("Theme_dialog")
+theme_override_styles/panel = SubResource("StyleBoxFlat_dialog")
+ok_button_text = "OK"
+
+[node name="Column" type="VBoxContainer" parent="ControlsHelp" unique_id=1837170438]
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="Row1" type="HBoxContainer" parent="ControlsHelp/Column" unique_id=507468031]
+layout_mode = 2
+theme_override_constants/separation = 11
+alignment = 1
+
+[node name="Arrows" type="HBoxContainer" parent="ControlsHelp/Column/Row1" unique_id=364938366]
+layout_mode = 2
+theme_override_constants/separation = 1
+
+[node name="Left" type="TextureRect" parent="ControlsHelp/Column/Row1/Arrows" unique_id=1257873130]
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+texture = ExtResource("4_left")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Up" type="TextureRect" parent="ControlsHelp/Column/Row1/Arrows" unique_id=728507466]
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+texture = ExtResource("6_up")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Down" type="TextureRect" parent="ControlsHelp/Column/Row1/Arrows" unique_id=1391327059]
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+texture = ExtResource("7_down")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Right" type="TextureRect" parent="ControlsHelp/Column/Row1/Arrows" unique_id=991016009]
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+texture = ExtResource("5_right")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Actions" type="HBoxContainer" parent="ControlsHelp/Column" unique_id=1851809778]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Dig" type="Label" parent="ControlsHelp/Column/Actions" unique_id=536460546]
+layout_mode = 2
+size_flags_vertical = 3
+text = "(D)ig"
+vertical_alignment = 1
+
+[node name="Smash" type="Label" parent="ControlsHelp/Column/Actions" unique_id=865172091]
+layout_mode = 2
+size_flags_vertical = 3
+text = "(S)mash"
+vertical_alignment = 1
+
+[node name="Play" type="Label" parent="ControlsHelp/Column/Actions" unique_id=1428534729]
+layout_mode = 2
+size_flags_vertical = 3
+text = "(P)lay"
+vertical_alignment = 1
+
+[node name="Quit" type="Label" parent="ControlsHelp/Column/Actions" unique_id=1428534730]
+layout_mode = 2
+size_flags_vertical = 3
+text = "(Q)uit"
+vertical_alignment = 1
+
+[node name="Restart" type="ConfirmationDialog" parent="." unique_id=1736451070]
+process_mode = 3
+title = "Crabby Apples"
+borderless = true
+theme = SubResource("Theme_confirm")
+ok_button_text = "Yes"
+dialog_text = "Start over?"
+dialog_autowrap = true
+cancel_button_text = "No"
+
+[node name="Random" type="ConfirmationDialog" parent="." unique_id=1736451071]
+process_mode = 3
+title = "Crabby Apples"
+borderless = true
+theme = SubResource("Theme_confirm")
+ok_button_text = "Yes"
+dialog_text = "Keep going on random levels?
+The score climbs until you die."
+dialog_autowrap = true
+cancel_button_text = "No"
+
+[node name="Quit" type="ConfirmationDialog" parent="." unique_id=1736451072]
+process_mode = 3
+title = "Crabby Apples"
+borderless = true
+theme = SubResource("Theme_confirm")
+ok_button_text = "Yes"
+dialog_text = "Quit the game?"
+dialog_autowrap = true
+cancel_button_text = "No"
