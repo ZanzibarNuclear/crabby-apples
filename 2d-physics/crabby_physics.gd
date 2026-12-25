@@ -12,6 +12,7 @@ var _cups: Dictionary = {}
 var _hole_apples: Dictionary = {}
 var _lifts: Dictionary = {}
 var _stuck_left: Dictionary = {}
+var _falling: Dictionary = {}
 
 func _ready() -> void:
 	_register_scene_cup()
@@ -27,6 +28,8 @@ func _physics_process(delta: float) -> void:
 			lift_apple(cell)
 	for cell in _lifts.keys():
 		_step_lift(cell, delta)
+	for apple in _falling.keys():
+		_step_fall(apple)
 
 func spawn_apple(cell: Vector2i) -> RigidBody2D:
 	var apple := APPLE.instantiate() as RigidBody2D
@@ -48,6 +51,67 @@ func _collision_bottom(apple: RigidBody2D) -> float:
 
 func hole_has_cup(cell: Vector2i) -> bool:
 	return _cups.has(cell)
+
+func release_apple(apple: RigidBody2D) -> void:
+	var cell := _cell_for_apple(apple)
+	if cell.x < 0:
+		return
+	_stuck_left.erase(cell)
+	if _lifts.has(cell):
+		board.release_hole(cell)
+		_lifts.erase(cell)
+	var cup: AnimatableBody2D = _cups.get(cell)
+	if cup != null:
+		_cups.erase(cell)
+		cup.queue_free()
+	_hole_apples.erase(cell)
+	apple.caught = false
+	apple.falling = true
+	apple.speed = 0.0
+	apple.linear_velocity.x = 0.0
+	apple.angular_velocity = 0.0
+	_falling[apple] = cell
+
+func splat_apple(apple: RigidBody2D) -> void:
+	_falling.erase(apple)
+	apple.play_splat()
+
+func _cell_for_apple(apple: RigidBody2D) -> Vector2i:
+	for cell in _hole_apples.keys():
+		if _hole_apples[cell] == apple:
+			return cell
+	return Vector2i(-1, -1)
+
+func _step_fall(apple: RigidBody2D) -> void:
+	if not is_instance_valid(apple):
+		_falling.erase(apple)
+		return
+	var from_cell: Vector2i = _falling[apple]
+	_restore_cleared_holes(apple, from_cell)
+	if apple.linear_velocity.y > 8.0:
+		return
+	var feet: Vector2 = apple.feet_position()
+	var land_cell: Vector2i = board.cell_at(feet)
+	if board.is_hole(land_cell) and board.hole_gap(feet, land_cell):
+		return
+	var stand: Vector2 = board.stand_position(land_cell)
+	if feet.y < stand.y - 2.0:
+		return
+	splat_apple(apple)
+
+func _restore_cleared_holes(apple: RigidBody2D, from_cell: Vector2i) -> void:
+	var feet_cell: Vector2i = board.cell_at(apple.feet_position())
+	var last_row := maxi(from_cell.y, feet_cell.y)
+	for row in range(from_cell.y, last_row + 1):
+		var hole := Vector2i(from_cell.x, row)
+		if not board.is_hole(hole):
+			continue
+		if apple.body_top() <= _floor_bottom(hole):
+			continue
+		board.restore(hole)
+
+func _floor_bottom(cell: Vector2i) -> float:
+	return board.cell_center(cell).y + 16.0
 
 func catch_apple(apple: RigidBody2D, cell: Vector2i) -> AnimatableBody2D:
 	if _cups.has(cell):

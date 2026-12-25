@@ -3,6 +3,8 @@
 [ext_resource type="Script" uid="uid://cbf8as3j7vt1g" path="res://2d-physics/crabby_apple_physics_2d.gd" id="1_uqgmf"]
 [ext_resource type="Texture2D" uid="uid://b3iiq37pdenhf" path="res://art/2d/rotten-apple1.png" id="2_5m6np"]
 [ext_resource type="Texture2D" uid="uid://cm1ok3u7t6igw" path="res://art/2d/rotten-apple2.png" id="3_oigun"]
+[ext_resource type="Texture2D" uid="uid://jxwu7tj8llvt" path="res://art/2d/rotten-apple3.png" id="4_oigun"]
+[ext_resource type="Texture2D" uid="uid://8bci4uw0uced" path="res://art/2d/rotten-apple4.png" id="5_np8k4"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_uqgmf"]
 friction = 0.0
@@ -18,6 +20,17 @@ animations = [{
 }],
 "loop": 1,
 "name": &"default",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("4_oigun")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5_np8k4")
+}],
+"loop": 0,
+"name": &"splat",
 "speed": 5.0
 }]
 
@@ -35,8 +48,7 @@ metadata/_edit_group_ = true
 
 [node name="Rotten" type="AnimatedSprite2D" parent="." unique_id=2078884757]
 sprite_frames = SubResource("SpriteFrames_2lsa8")
-frame = 1
-frame_progress = 0.9454711
+animation = &"default"
 
 [node name="CollisionBody" type="CollisionPolygon2D" parent="." unique_id=257367221]
 polygon = PackedVector2Array(4, -9, 9, -5, 9, -1, 4, 3, -4, 3, -9, -1, -9, -5, -4, -9)
