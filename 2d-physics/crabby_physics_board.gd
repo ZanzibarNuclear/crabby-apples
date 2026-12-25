@@ -76,6 +76,10 @@ func _set_up_board_constraints() -> void:
 		if _needs_ladder_segment(atlas):
 			_add_piece(LADDER_SEGMENT, cell)
 
+func stand_position(cell: Vector2i) -> Vector2:
+	# Feet rest 5 px above the bottom of the tile.
+	return tiles.to_global(tiles.map_to_local(cell) + Vector2(0, 11))
+
 func _atlas(cell: Vector2i) -> Vector2i:
 	if tiles.get_cell_source_id(cell) == -1:
 		return Vector2i(-1, -1)

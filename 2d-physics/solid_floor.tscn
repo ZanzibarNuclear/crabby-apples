@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://cfirq3eja4erw"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_xutoh"]
-size = Vector2(32, 4)
+size = Vector2(36, 4)
 
 [node name="SolidFloor" type="StaticBody2D" unique_id=2040756338]
 metadata/_edit_group_ = true
