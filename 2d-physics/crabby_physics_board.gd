@@ -23,6 +23,8 @@ const DIG_STAGES: Array[Vector2i] = [
 
 const TILE_SIZE := 32.0
 const LIP := 7.0
+# Walking feet rest on the FloorSpan top, 1.3 px below stand_position().
+const STAND_FEET_SLACK := 1.3
 
 @onready var tiles: TileMapLayer = $GameBoardTiles
 var _spans: Dictionary = {}
@@ -96,6 +98,108 @@ func stand_position(cell: Vector2i) -> Vector2:
 	# Feet rest 5 px above the bottom of the tile.
 	return tiles.to_global(tiles.map_to_local(cell) + Vector2(0, 11))
 
+func climb_feet_y(cell: Vector2i) -> float:
+	return stand_position(cell).y + STAND_FEET_SLACK
+
+func floor_bodies() -> Array[StaticBody2D]:
+	var bodies: Array[StaticBody2D] = []
+	for span in _spans.values():
+		bodies.append(span)
+	return bodies
+
+func is_ladder_top(cell: Vector2i) -> bool:
+	return _atlas(cell) == ATLAS_LADDER_TOP
+
+func is_ladder_bottom(cell: Vector2i) -> bool:
+	var atlas := _atlas(cell)
+	return atlas == ATLAS_LADDER_BOTTOM or atlas == ATLAS_LADDER_BOTTOM_GROUND
+
+func is_ladder_cell(cell: Vector2i) -> bool:
+	return _atlas(cell) in [
+		ATLAS_LADDER_TOP,
+		ATLAS_LADDER_MIDDLE,
+		ATLAS_LADDER_BOTTOM,
+		ATLAS_LADDER_BOTTOM_GROUND,
+	]
+
+func shaft_cells(cell: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	if not is_ladder_cell(cell):
+		return cells
+	var bounds := tiles.get_used_rect()
+	var top := cell.y
+	while not is_ladder_top(Vector2i(cell.x, top)):
+		top -= 1
+		if top < bounds.position.y:
+			return cells
+	var bottom := cell.y
+	while not is_ladder_bottom(Vector2i(cell.x, bottom)):
+		bottom += 1
+		if bottom >= bounds.position.y + bounds.size.y:
+			return cells
+	for y in range(top, bottom + 1):
+		cells.append(Vector2i(cell.x, y))
+	return cells
+
+func ladder_cell_near(feet: Vector2, column: int) -> Vector2i:
+	var cell := cell_at(feet)
+	cell.x = column
+	if is_ladder_cell(cell):
+		return cell
+	var best := Vector2i(-1, -1)
+	var best_dist := INF
+	for row in range(0, 6):
+		var shaft_cell := Vector2i(column, row)
+		if not is_ladder_cell(shaft_cell):
+			continue
+		var dist := absf(climb_feet_y(shaft_cell) - feet.y)
+		if dist < best_dist:
+			best_dist = dist
+			best = shaft_cell
+	return best
+
+func next_shaft_cell(feet: Vector2, dir: int, column: int) -> Vector2i:
+	var probe := ladder_cell_near(feet, column)
+	var best := Vector2i(-1, -1)
+	var best_y := 0.0
+	for shaft_cell in shaft_cells(probe):
+		var line := climb_feet_y(shaft_cell)
+		if dir < 0 and line < feet.y - 0.5:
+			if best.x < 0 or line > best_y:
+				best = shaft_cell
+				best_y = line
+		elif dir > 0 and line > feet.y + 0.5:
+			if best.x < 0 or line < best_y:
+				best = shaft_cell
+				best_y = line
+	return best
+
+func ladder_center_between(row: int, from_x: float, to_x: float) -> float:
+	if from_x == to_x:
+		return INF
+	var found := false
+	var best := 0.0
+	for column in _columns_on(row):
+		var cell := Vector2i(column, row)
+		if not is_ladder_cell(cell):
+			continue
+		var center := cell_center(cell).x
+		if from_x < to_x:
+			if center <= from_x or center > to_x:
+				continue
+			if not found or center < best:
+				best = center
+				found = true
+		else:
+			if center >= from_x or center < to_x:
+				continue
+			if not found or center > best:
+				best = center
+				found = true
+	if found:
+		return best
+	return INF
+
 # Measured from the cup holding an apple in the hole at cell (1, 0).
 const CUP_OFFSET := Vector2(0, 30)
 
@@ -107,6 +211,10 @@ func cell_at(world: Vector2) -> Vector2i:
 
 func is_hole(cell: Vector2i) -> bool:
 	return _atlas(cell) == ATLAS_HOLE
+
+func can_walk(cell: Vector2i) -> bool:
+	var atlas := _atlas(cell)
+	return _is_walkable(atlas) or atlas == ATLAS_HOLE
 
 func cell_center(cell: Vector2i) -> Vector2:
 	return tiles.to_global(tiles.map_to_local(cell))

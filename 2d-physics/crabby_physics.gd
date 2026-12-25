@@ -16,9 +16,9 @@ var _falling: Dictionary = {}
 
 func _ready() -> void:
 	_register_scene_cup()
-	spawn_apple(Vector2i(1, 0))
-	spawn_apple(Vector2i(3, 0))
-	spawn_apple(Vector2i(0, 3))
+	var climber := spawn_apple(Vector2i(4, 2))
+	climber.ladder_loop = true
+	climber.speed = 0.0
 
 func _physics_process(delta: float) -> void:
 	for cell in _stuck_left.keys():
