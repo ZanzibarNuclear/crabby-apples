@@ -1,10 +1,6 @@
 extends Node2D
 
-const STONE_FLOOR := preload("res://2d-physics/stone_floor.tscn")
-const SOLID_FLOOR := preload("res://2d-physics/solid_floor.tscn")
-const PARTIAL_HOLE_1 := preload("res://2d-physics/floor_with_partial_hole_1.tscn")
-const PARTIAL_HOLE_2 := preload("res://2d-physics/floor_with_partial_hole_2.tscn")
-const HOLE := preload("res://2d-physics/floor_with_hole.tscn")
+const FLOOR_SPAN := preload("res://2d-physics/floor_span.tscn")
 const LADDER_SEGMENT := preload("res://2d-physics/ladder_segment.tscn")
 
 # Atlas cells on art/2d/crabby_spritesheet.png, left to right.
@@ -25,8 +21,11 @@ const DIG_STAGES: Array[Vector2i] = [
 	ATLAS_HOLE,
 ]
 
+const TILE_SIZE := 32.0
+const LIP := 7.0
+
 @onready var tiles: TileMapLayer = $GameBoardTiles
-var _floors: Dictionary = {}
+var _spans: Dictionary = {}
 var _speed := 0.75
 var _demo_cell := Vector2i(3, 4)
 var _demo_filling := false
@@ -68,13 +67,29 @@ func restore_demo(delta: float):
 	_restore_beat = 0.0
 
 func _set_up_board_constraints() -> void:
+	var rows: Dictionary = {}
 	for cell in tiles.get_used_cells():
-		var atlas := _atlas(cell)
-		var floor_scene := _floor_scene_for(atlas)
-		if floor_scene != null:
-			_add_piece(floor_scene, cell)
-		if _needs_ladder_segment(atlas):
-			_add_piece(LADDER_SEGMENT, cell)
+		rows[cell.y] = true
+		if _needs_ladder_segment(_atlas(cell)):
+			_add_ladder(cell)
+	var row_numbers: Array = rows.keys()
+	row_numbers.sort()
+	for row in row_numbers:
+		_add_span(row)
+
+func _add_span(row: int) -> void:
+	var span := FLOOR_SPAN.instantiate()
+	span.name = "FloorSpan%d" % row
+	span.position = Vector2(0, tiles.map_to_local(Vector2i(0, row)).y)
+	span.ground = _row_is_ground(row)
+	add_child(span)
+	_spans[row] = span
+	_rebuild_row(row)
+
+func _add_ladder(cell: Vector2i) -> void:
+	var piece := LADDER_SEGMENT.instantiate() as Node2D
+	piece.position = tiles.map_to_local(cell)
+	add_child(piece)
 
 func stand_position(cell: Vector2i) -> Vector2:
 	# Feet rest 5 px above the bottom of the tile.
@@ -85,20 +100,68 @@ func _atlas(cell: Vector2i) -> Vector2i:
 		return Vector2i(-1, -1)
 	return tiles.get_cell_atlas_coords(cell)
 
-func _floor_scene_for(atlas: Vector2i) -> PackedScene:
-	match atlas:
-		ATLAS_GROUND, ATLAS_LADDER_BOTTOM_GROUND:
-			return STONE_FLOOR
-		ATLAS_FLOOR, ATLAS_LADDER_TOP, ATLAS_LADDER_MIDDLE, ATLAS_LADDER_BOTTOM:
-			return SOLID_FLOOR
-		ATLAS_PARTIAL_1:
-			return PARTIAL_HOLE_1
-		ATLAS_PARTIAL_2:
-			return PARTIAL_HOLE_2
-		ATLAS_HOLE:
-			return HOLE
-		_:
-			return null
+func _row_is_ground(row: int) -> bool:
+	for cell in tiles.get_used_cells():
+		if cell.y != row:
+			continue
+		var atlas := _atlas(cell)
+		if atlas == ATLAS_GROUND or atlas == ATLAS_LADDER_BOTTOM_GROUND:
+			return true
+	return false
+
+func _columns_on(row: int) -> Array[int]:
+	var columns: Array[int] = []
+	for cell in tiles.get_used_cells():
+		if cell.y == row:
+			columns.append(cell.x)
+	columns.sort()
+	return columns
+
+func _segments_for(row: int) -> Array[Vector2]:
+	var columns := _columns_on(row)
+	if columns.is_empty():
+		return []
+	var pieces: Array[Vector2] = []
+	for x in range(columns[0], columns[-1] + 1):
+		var cell := Vector2i(x, row)
+		var center_x := tiles.map_to_local(cell).x
+		var left := center_x - TILE_SIZE * 0.5
+		var right := center_x + TILE_SIZE * 0.5
+		var atlas := _atlas(cell)
+		if atlas == ATLAS_HOLE:
+			pieces.append(Vector2(left, left + LIP))
+			pieces.append(Vector2(right - LIP, right))
+		elif _is_walkable(atlas):
+			pieces.append(Vector2(left, right))
+	return _merge_segments(pieces)
+
+func _merge_segments(pieces: Array[Vector2]) -> Array[Vector2]:
+	if pieces.is_empty():
+		return []
+	var merged: Array[Vector2] = [pieces[0]]
+	for index in range(1, pieces.size()):
+		var previous: Vector2 = merged[-1]
+		var next: Vector2 = pieces[index]
+		if next.x <= previous.y + 0.01:
+			merged[-1] = Vector2(previous.x, maxf(previous.y, next.y))
+		else:
+			merged.append(next)
+	return merged
+
+func _is_walkable(atlas: Vector2i) -> bool:
+	return atlas in [
+		ATLAS_FLOOR,
+		ATLAS_LADDER_TOP,
+		ATLAS_LADDER_BOTTOM,
+		ATLAS_LADDER_MIDDLE,
+		ATLAS_PARTIAL_1,
+		ATLAS_PARTIAL_2,
+		ATLAS_GROUND,
+		ATLAS_LADDER_BOTTOM_GROUND,
+	]
+
+func _is_floor_atlas(atlas: Vector2i) -> bool:
+	return _is_walkable(atlas) or atlas == ATLAS_HOLE
 
 func _needs_ladder_segment(atlas: Vector2i) -> bool:
 	return atlas in [
@@ -107,12 +170,11 @@ func _needs_ladder_segment(atlas: Vector2i) -> bool:
 		ATLAS_LADDER_BOTTOM_GROUND,
 	]
 
-func _add_piece(scene: PackedScene, cell: Vector2i) -> void:
-	var piece := scene.instantiate() as Node2D
-	piece.position = tiles.map_to_local(cell)
-	add_child(piece)
-	if scene != LADDER_SEGMENT:
-		_floors[cell] = piece
+func _rebuild_row(row: int) -> void:
+	var span = _spans.get(row)
+	if span == null:
+		return
+	span.rebuild(_segments_for(row))
 
 func _to_partial_1(cell: Vector2i) -> void:
 	_set_stage(cell, ATLAS_PARTIAL_1)
@@ -147,12 +209,7 @@ func _dig_stage(cell: Vector2i) -> int:
 	return DIG_STAGES.find(_atlas(cell))
 
 func _set_stage(cell: Vector2i, atlas: Vector2i) -> void:
-	var floor_scene := _floor_scene_for(atlas)
-	if floor_scene == null or tiles.get_cell_source_id(cell) == -1:
+	if tiles.get_cell_source_id(cell) == -1 or not _is_floor_atlas(atlas):
 		return
 	tiles.set_cell(cell, tiles.get_cell_source_id(cell), atlas)
-	var old_floor: Node = _floors.get(cell)
-	if old_floor != null:
-		_floors.erase(cell)
-		old_floor.queue_free()
-	_add_piece(floor_scene, cell)
+	_rebuild_row(cell.y)
