@@ -1,7 +1,6 @@
 extends Node2D
 
 const FLOOR_SPAN := preload("res://2d-physics/floor_span.tscn")
-const LADDER_SEGMENT := preload("res://2d-physics/ladder_segment.tscn")
 
 # Atlas cells on art/2d/crabby_spritesheet.png, left to right.
 const ATLAS_FLOOR := Vector2i(0, 0)
@@ -73,8 +72,6 @@ func _set_up_board_constraints() -> void:
 	var rows: Dictionary = {}
 	for cell in tiles.get_used_cells():
 		rows[cell.y] = true
-		if _needs_ladder_segment(_atlas(cell)):
-			_add_ladder(cell)
 	var row_numbers: Array = rows.keys()
 	row_numbers.sort()
 	for row in row_numbers:
@@ -88,11 +85,6 @@ func _add_span(row: int) -> void:
 	add_child(span)
 	_spans[row] = span
 	_rebuild_row(row)
-
-func _add_ladder(cell: Vector2i) -> void:
-	var piece := LADDER_SEGMENT.instantiate() as Node2D
-	piece.position = tiles.map_to_local(cell)
-	add_child(piece)
 
 func stand_position(cell: Vector2i) -> Vector2:
 	# Feet rest 5 px above the bottom of the tile.
@@ -316,13 +308,6 @@ func _is_walkable(atlas: Vector2i) -> bool:
 
 func _is_floor_atlas(atlas: Vector2i) -> bool:
 	return _is_walkable(atlas) or atlas == ATLAS_HOLE
-
-func _needs_ladder_segment(atlas: Vector2i) -> bool:
-	return atlas in [
-		ATLAS_LADDER_MIDDLE,
-		ATLAS_LADDER_BOTTOM,
-		ATLAS_LADDER_BOTTOM_GROUND,
-	]
 
 func _rebuild_row(row: int) -> void:
 	var span = _spans.get(row)
