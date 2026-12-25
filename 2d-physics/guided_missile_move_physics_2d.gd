@@ -8,6 +8,18 @@ extends AppleMovePhysics2D
 # his floor is ignored, and green keeps walking.
 const SLACK := 4.0
 
+func resume(apple: CrabbyApplePhysics2D) -> void:
+	var shoveler := shoveler_of(apple)
+	if shoveler == null or apple.board == null:
+		super.resume(apple)
+		return
+	var my_column: int = apple.board.feet_cell(apple.feet_position()).x
+	var his_column: int = apple.board.feet_cell(shoveler.feet_position()).x
+	if my_column == his_column:
+		super.resume(apple)
+		return
+	apple.face(Vector2i.RIGHT if his_column > my_column else Vector2i.LEFT)
+
 func pick(apple: CrabbyApplePhysics2D, point: CrabbyApplePhysics2D.Point, options: Array[int]) -> int:
 	if options.is_empty():
 		return -1

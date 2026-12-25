@@ -37,7 +37,7 @@ var _restore_demo_cell := Vector2i(5, 4)
 var _restore_beat := 0.0
 
 func _ready() -> void:
-	get_tree().debug_collisions_hint = true
+	get_tree().debug_collisions_hint = false
 	_set_up_board_constraints()
 	_to_solid(Vector2i(3, 0))
 	_to_partial_1(Vector2i(3, 1))

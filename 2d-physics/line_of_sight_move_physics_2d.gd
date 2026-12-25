@@ -15,6 +15,18 @@ var _focused := false
 func tick(apple: CrabbyApplePhysics2D) -> void:
 	_focused = _sees_shoveler(apple)
 
+func resume(apple: CrabbyApplePhysics2D) -> void:
+	var shoveler := shoveler_of(apple)
+	if shoveler != null and apple.board != null:
+		var mine: Vector2 = apple.feet_position()
+		var his: Vector2 = shoveler.feet_position()
+		if _on_same_floor(apple, mine, his) and absf(his.x - mine.x) > FLOOR_SLACK:
+			apple.face(Vector2i.RIGHT if his.x > mine.x else Vector2i.LEFT)
+			tick(apple)
+			return
+	super.resume(apple)
+	tick(apple)
+
 func pick(apple: CrabbyApplePhysics2D, point: CrabbyApplePhysics2D.Point, options: Array[int]) -> int:
 	if _focused and options.has(CrabbyApplePhysics2D.Pick.STRAIGHT):
 		return CrabbyApplePhysics2D.Pick.STRAIGHT

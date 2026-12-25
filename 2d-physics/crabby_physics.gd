@@ -21,9 +21,9 @@ var _falling: Dictionary = {}
 
 func _ready() -> void:
 	_register_scene_cup()
-	spawn_shoveler(Vector2i(8, 2))
-	spawn_apple(Vector2i(5, 2), GOLDEN, Vector2i.RIGHT)
-	spawn_apple(Vector2i(5, 4), GREEN)
+	spawn_shoveler(Vector2i(7, 3))
+	spawn_apple(Vector2i(0, 3), GOLDEN, Vector2i.RIGHT)
+	spawn_apple(Vector2i(0, 4), GREEN)
 	spawn_apple(Vector2i(7, 1), ROTTEN)
 
 func _physics_process(delta: float) -> void:
@@ -207,12 +207,10 @@ func _finish_lift(cell: Vector2i) -> void:
 	if cup != null:
 		_cups.erase(cell)
 		cup.queue_free()
-	var apple: RigidBody2D = _hole_apples.get(cell)
+	var apple: CrabbyApplePhysics2D = _hole_apples.get(cell)
 	if apple != null:
-		apple.caught = false
-		apple.speed = 0.0
-		apple.linear_velocity = Vector2.ZERO
-		apple.angular_velocity = 0.0
+		apple.board = board
+		apple.resume_after_escape()
 		_hole_apples.erase(cell)
 	_lifts.erase(cell)
 

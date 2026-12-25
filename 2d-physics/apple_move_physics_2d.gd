@@ -8,6 +8,9 @@ extends RefCounted
 func tick(_apple: CrabbyApplePhysics2D) -> void:
 	pass
 
+func resume(apple: CrabbyApplePhysics2D) -> void:
+	apple.direction = Vector2i.LEFT if randi() % 2 == 0 else Vector2i.RIGHT
+
 func pick(_apple: CrabbyApplePhysics2D, _point: CrabbyApplePhysics2D.Point, options: Array[int]) -> int:
 	if options.is_empty():
 		return -1

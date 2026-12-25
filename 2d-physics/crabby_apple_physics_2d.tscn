@@ -48,7 +48,6 @@ metadata/_edit_group_ = true
 
 [node name="Sprite" type="AnimatedSprite2D" parent="." unique_id=2078884757]
 sprite_frames = SubResource("SpriteFrames_2lsa8")
-animation = &"default"
 
 [node name="CollisionBody" type="CollisionPolygon2D" parent="." unique_id=257367221]
 polygon = PackedVector2Array(4, -9, 9, -5, 9, -1, 4, 3, -4, 3, -9, -1, -9, -5, -4, -9)

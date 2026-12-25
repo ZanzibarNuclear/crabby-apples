@@ -30,6 +30,18 @@ func _ready() -> void:
 func begin() -> void:
 	pass
 
+func resume_after_escape() -> void:
+	caught = false
+	falling = false
+	speed = SPEED
+	move.resume(self)
+	_hole = Vector2i(-1, -1)
+	_floor_row = -1
+	_seen_x = feet_position().x
+	_seen_ready = true
+	linear_velocity = Vector2.ZERO
+	angular_velocity = 0.0
+
 func splat_points() -> int:
 	return 10
 
