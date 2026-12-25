@@ -69,6 +69,7 @@ func _physics_process(delta: float) -> void:
 
 func spawn_shoveler(cell: Vector2i) -> ShovelerPhysics2D:
 	shoveler = SHOVELER.instantiate() as ShovelerPhysics2D
+	shoveler.board = board
 	add_child(shoveler)
 	shoveler.global_position = Vector2(board.cell_center(cell).x, board.climb_feet_y(cell) - SHOVELER_FEET_FROM_ORIGIN)
 	return shoveler

@@ -96,7 +96,7 @@ script = ExtResource("1_script")
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=1974458424]
 sprite_frames = SubResource("SpriteFrames_005n7")
-animation = &"carry"
+animation = &"face-front"
 
 [node name="FacingFront" type="CollisionShape2D" parent="." unique_id=1243685535]
 shape = SubResource("RectangleShape2D_hw0nx")
@@ -104,3 +104,4 @@ shape = SubResource("RectangleShape2D_hw0nx")
 [node name="Sideways" type="CollisionShape2D" parent="." unique_id=333889906]
 position = Vector2(-2.5, -0.5)
 shape = SubResource("RectangleShape2D_gu6gp")
+disabled = true

@@ -63,6 +63,9 @@ func floor_bodies() -> Array[StaticBody2D]:
 		bodies.append(span)
 	return bodies
 
+func floor_body(row: int) -> StaticBody2D:
+	return _spans.get(row) as StaticBody2D
+
 func is_ladder_top(cell: Vector2i) -> bool:
 	return _atlas(cell) == ATLAS_LADDER_TOP
 
@@ -187,6 +190,49 @@ func shaft_feet_lines(cell: Vector2i) -> Array[float]:
 	for shaft_cell in shaft_cells(cell):
 		lines.append(climb_feet_y(shaft_cell))
 	return lines
+
+func can_climb(feet_pos: Vector2, dir: Vector2i) -> bool:
+	var lines := shaft_feet_lines(feet_cell(feet_pos))
+	for line in lines:
+		if dir == Vector2i.UP and line < feet_pos.y - 0.5:
+			return true
+		if dir == Vector2i.DOWN and line > feet_pos.y + 0.5:
+			return true
+	return false
+
+# Next floor line ahead of a climb, ignoring a line he is already on.
+func floor_line_ahead(feet_y: float, climb_dir: Vector2i, lines: Array[float], slack: float = 0.01) -> float:
+	var found := false
+	var best := 0.0
+	for line in lines:
+		if climb_dir == Vector2i.UP and line < feet_y - slack:
+			if not found or line > best:
+				best = line
+				found = true
+		elif climb_dir == Vector2i.DOWN and line > feet_y + slack:
+			if not found or line < best:
+				best = line
+				found = true
+	if found:
+		return best
+	return INF
+
+# Closest floor line behind a climb, within slack pixels.
+func floor_line_behind(feet_y: float, climb_dir: Vector2i, lines: Array[float], slack: float) -> float:
+	var found := false
+	var best := 0.0
+	var best_dist := slack + 1.0
+	for line in lines:
+		var dist := (line - feet_y) if climb_dir == Vector2i.UP else (feet_y - line)
+		if dist < -0.01 or dist > slack:
+			continue
+		if dist < best_dist:
+			best_dist = dist
+			best = line
+			found = true
+	if found:
+		return best
+	return INF
 
 func is_hole(cell: Vector2i) -> bool:
 	return _atlas(cell) == ATLAS_HOLE

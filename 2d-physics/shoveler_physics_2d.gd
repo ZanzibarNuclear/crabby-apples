@@ -1,17 +1,412 @@
 class_name ShovelerPhysics2D
 extends CharacterBody2D
 
-# Standing pose for strategy tests. Both collision shapes share this bottom.
+# Standing pose. Both collision shapes share this bottom.
 const FEET_FROM_ORIGIN := 12.0
+const SPEED := 20.0
+const CENTER_PULL := 12.0
+const FLOOR_SLACK := 1.0
+const DISMOUNT_PIXELS := 4.0
+const CLIMB_CENTER_SLACK := 4.0
+const LAND_TIME := 0.2
+const BUMP_COOLDOWN := 0.12
+const SIDEWAYS_SHIFT := 2.5
+
+var board: Node2D
+var direction := Vector2i.LEFT
+var speed := 0.0
+var _climbing := false
+var _climb_dir := Vector2i.ZERO
+var _climb_column := -1
+var _dismount := Vector2i.ZERO
+var _climb_intent := Vector2i.ZERO
+var _falling := false
+var _landing := false
+var _land_left := 0.0
+var _bump_left := 0.0
+var _fall_hole := Vector2i(-1, -1)
+var _fall_span: StaticBody2D
 
 func _ready() -> void:
 	add_to_group("shoveler")
-	$FacingFront.disabled = true
-	$Sideways.disabled = false
-	$AnimatedSprite2D.play("carry")
+	if board == null and get_parent() != null:
+		board = get_parent().get("board")
+	face_front()
 
 func feet_position() -> Vector2:
 	return global_position + Vector2(0, FEET_FROM_ORIGIN)
 
 func get_feet_position() -> Vector2:
 	return feet_position()
+
+func go_left() -> void:
+	direction = Vector2i.LEFT
+	speed = SPEED
+	_show_carry()
+
+func go_right() -> void:
+	direction = Vector2i.RIGHT
+	speed = SPEED
+	_show_carry()
+
+func face_front() -> void:
+	speed = 0.0
+	_climbing = false
+	_climb_dir = Vector2i.ZERO
+	_climb_column = -1
+	_dismount = Vector2i.ZERO
+	_climb_intent = Vector2i.ZERO
+	_falling = false
+	_landing = false
+	_restore_fall_span()
+	_fall_hole = Vector2i(-1, -1)
+	velocity = Vector2.ZERO
+	$AnimatedSprite2D.flip_h = false
+	_show_pose("face-front")
+	_use_front_shape()
+
+func bump_from_apple(apple: Node2D) -> void:
+	if _falling or _landing or _bump_left > 0.0:
+		return
+	_bump_left = BUMP_COOLDOWN
+	_reverse_apple(apple)
+	if _climbing:
+		_climb_dir = -_climb_dir
+		return
+	if speed <= 0.0:
+		if apple.global_position.x < global_position.x:
+			go_right()
+		else:
+			go_left()
+		return
+	if direction == Vector2i.RIGHT:
+		go_left()
+	else:
+		go_right()
+
+func _physics_process(delta: float) -> void:
+	if board == null:
+		return
+	_bump_left = maxf(_bump_left - delta, 0.0)
+	if _landing:
+		_tick_landing(delta)
+		return
+	if _climbing:
+		_tick_climb(delta)
+		return
+	if _falling:
+		_tick_fall(delta)
+		return
+	_tick_walk(delta)
+
+func _tick_walk(delta: float) -> void:
+	_read_walk_input()
+	_try_grab_ladder()
+	if _climbing:
+		_tick_climb(delta)
+		return
+	if _should_fall():
+		_start_fall()
+		_tick_fall(delta)
+		return
+	if not is_on_floor():
+		velocity.y += get_gravity().y * delta
+	else:
+		velocity.y = 0.0
+	_steer_toward_ladder()
+	velocity.x = float(direction.x) * speed
+	move_and_slide()
+	_handle_walk_contacts()
+	if speed <= 0.0:
+		velocity.x = 0.0
+	_try_grab_ladder()
+
+func _tick_climb(delta: float) -> void:
+	_read_climb_input()
+	if not _climbing:
+		return
+	_show_pose("climb")
+	_use_front_shape()
+	var feet := feet_position()
+	var lines: Array[float] = board.shaft_feet_lines(board.ladder_cell_near(feet, _climb_column))
+	if lines.is_empty():
+		_finish_facing_front()
+		return
+	if _dismount != Vector2i.ZERO:
+		var behind: float = board.floor_line_behind(feet.y, _climb_dir, lines, DISMOUNT_PIXELS)
+		if behind != INF:
+			_dismount_at()
+			return
+		var ahead: float = board.floor_line_ahead(feet.y, _climb_dir, lines)
+		if ahead == INF:
+			_dismount_at()
+			return
+		if _reached_line(feet.y, ahead):
+			_dismount_at()
+			return
+	else:
+		var end_line: float = lines[0] if _climb_dir == Vector2i.UP else lines[lines.size() - 1]
+		if _reached_line(feet.y, end_line):
+			_finish_facing_front()
+			return
+	var target_x: float = board.cell_center(Vector2i(_climb_column, 0)).x
+	velocity.x = clampf((target_x - global_position.x) * CENTER_PULL, -SPEED, SPEED)
+	velocity.y = float(_climb_dir.y) * SPEED
+	move_and_slide()
+	_handle_climb_contacts()
+	if _dismount != Vector2i.ZERO and _reached_line(feet_position().y, board.floor_line_ahead(feet.y, _climb_dir, lines)):
+		_dismount_at()
+	elif _dismount == Vector2i.ZERO:
+		var end_after: float = lines[0] if _climb_dir == Vector2i.UP else lines[lines.size() - 1]
+		if _reached_line(feet_position().y, end_after):
+			_finish_facing_front()
+
+func _tick_fall(delta: float) -> void:
+	_hold_fall_frame(0)
+	_use_front_shape()
+	_clear_passed_hole()
+	_open_hole_underfoot()
+	if _fall_hole.x >= 0:
+		var target_x: float = board.cell_center(_fall_hole).x
+		velocity.x = clampf((target_x - global_position.x) * CENTER_PULL, -SPEED, SPEED)
+	else:
+		velocity.x = 0.0
+	velocity.y += get_gravity().y * delta
+	move_and_slide()
+	if is_on_floor() and velocity.y >= 0.0 and not _in_hole_gap():
+		_start_landing()
+
+func _tick_landing(delta: float) -> void:
+	_hold_fall_frame(1)
+	_use_front_shape()
+	velocity = Vector2.ZERO
+	move_and_slide()
+	_land_left -= delta
+	if _land_left > 0.001:
+		return
+	face_front()
+
+func _read_walk_input() -> void:
+	var on_floor := is_on_floor() and not _should_fall()
+	if Input.is_action_just_pressed("ui_left"):
+		go_left()
+	elif Input.is_action_just_pressed("ui_right"):
+		go_right()
+	elif on_floor and Input.is_action_just_pressed("ui_up"):
+		_try_vertical(Vector2i.UP)
+	elif on_floor and Input.is_action_just_pressed("ui_down"):
+		_try_vertical(Vector2i.DOWN)
+
+func _read_climb_input() -> void:
+	if Input.is_action_just_pressed("ui_up") and board.can_climb(feet_position(), Vector2i.UP):
+		_climb_dir = Vector2i.UP
+	elif Input.is_action_just_pressed("ui_down") and board.can_climb(feet_position(), Vector2i.DOWN):
+		_climb_dir = Vector2i.DOWN
+	if Input.is_action_just_pressed("ui_left"):
+		_dismount = Vector2i.LEFT
+	elif Input.is_action_just_pressed("ui_right"):
+		_dismount = Vector2i.RIGHT
+
+func _try_vertical(dir: Vector2i) -> void:
+	if _can_start_climb(dir):
+		_start_climb(dir)
+	elif speed > 0.0 or _on_climbable_ladder(dir):
+		_climb_intent = dir
+
+func _try_grab_ladder() -> void:
+	if _climb_intent == Vector2i.ZERO:
+		return
+	if _can_start_climb(_climb_intent):
+		_start_climb(_climb_intent)
+	elif board.is_ladder_cell(board.feet_cell(feet_position())) and not _on_climbable_ladder(_climb_intent):
+		_climb_intent = Vector2i.ZERO
+
+func _can_start_climb(dir: Vector2i) -> bool:
+	return _on_climbable_ladder(dir) and _near_ladder_center()
+
+func _on_climbable_ladder(dir: Vector2i) -> bool:
+	return board.can_climb(feet_position(), dir)
+
+func _near_ladder_center() -> bool:
+	var cell: Vector2i = board.feet_cell(feet_position())
+	if not board.is_ladder_cell(cell):
+		return false
+	return absf(feet_position().x - board.cell_center(cell).x) <= CLIMB_CENTER_SLACK
+
+func _steer_toward_ladder() -> void:
+	if _climb_intent == Vector2i.ZERO or not _on_climbable_ladder(_climb_intent):
+		return
+	if _near_ladder_center():
+		return
+	var cell: Vector2i = board.feet_cell(feet_position())
+	var center_x: float = board.cell_center(cell).x
+	if feet_position().x < center_x:
+		go_right()
+	else:
+		go_left()
+
+func _start_climb(dir: Vector2i) -> void:
+	var cell: Vector2i = board.feet_cell(feet_position())
+	_climbing = true
+	_climb_dir = dir
+	_climb_column = cell.x
+	_dismount = Vector2i.ZERO
+	_climb_intent = Vector2i.ZERO
+	speed = SPEED
+	motion_mode = MOTION_MODE_FLOATING
+	_set_floor_pass(true)
+	_show_pose("climb")
+	_use_front_shape()
+
+func _dismount_at() -> void:
+	var side := _dismount
+	_stop_climb()
+	if side == Vector2i.RIGHT:
+		go_right()
+	else:
+		go_left()
+
+func _finish_facing_front() -> void:
+	_stop_climb()
+	face_front()
+
+func _stop_climb() -> void:
+	_climbing = false
+	_climb_dir = Vector2i.ZERO
+	_climb_column = -1
+	_dismount = Vector2i.ZERO
+	motion_mode = MOTION_MODE_GROUNDED
+	_set_floor_pass(false)
+	velocity = Vector2.ZERO
+
+func _start_fall() -> void:
+	_falling = true
+	_climb_intent = Vector2i.ZERO
+	speed = 0.0
+	$AnimatedSprite2D.flip_h = false
+	_hold_fall_frame(0)
+	_use_front_shape()
+	_open_hole_underfoot()
+
+func _start_landing() -> void:
+	_falling = false
+	_landing = true
+	_land_left = LAND_TIME
+	speed = 0.0
+	velocity = Vector2.ZERO
+	_restore_fall_span()
+	_hold_fall_frame(1)
+
+func _should_fall() -> bool:
+	return _in_hole_gap()
+
+func _in_hole_gap() -> bool:
+	var feet := feet_position()
+	var cell: Vector2i = board.feet_cell(feet)
+	return board.is_hole(cell) and board.hole_gap(feet, cell)
+
+func _open_hole_underfoot() -> void:
+	if not _in_hole_gap():
+		return
+	var cell: Vector2i = board.feet_cell(feet_position())
+	_fall_hole = cell
+	var span: StaticBody2D = board.floor_body(cell.y)
+	if span == null or span == _fall_span:
+		return
+	_restore_fall_span()
+	_fall_span = span
+	add_collision_exception_with(span)
+
+func _clear_passed_hole() -> void:
+	if _fall_span == null or _fall_hole.x < 0:
+		return
+	if feet_position().y <= board.climb_feet_y(_fall_hole) + 8.0:
+		return
+	_restore_fall_span()
+	_fall_hole = Vector2i(-1, -1)
+
+func _restore_fall_span() -> void:
+	if _fall_span == null:
+		return
+	remove_collision_exception_with(_fall_span)
+	_fall_span = null
+
+func _handle_walk_contacts() -> void:
+	for index in get_slide_collision_count():
+		var collision := get_slide_collision(index)
+		var collider := collision.get_collider()
+		if collider == null:
+			continue
+		if collider.is_in_group("apple"):
+			bump_from_apple(collider)
+			return
+		if _is_wall(collider) and speed > 0.0:
+			_stop_at_wall()
+			return
+
+func _handle_climb_contacts() -> void:
+	for index in get_slide_collision_count():
+		var collider := get_slide_collision(index).get_collider()
+		if collider != null and collider.is_in_group("apple"):
+			bump_from_apple(collider)
+			return
+
+func _reverse_apple(apple: Node2D) -> void:
+	if apple is not CrabbyApplePhysics2D:
+		return
+	var walker := apple as CrabbyApplePhysics2D
+	if walker.climbing() or walker.caught or walker.falling or walker.splatted:
+		return
+	walker.direction.x = -walker.direction.x
+
+func _stop_at_wall() -> void:
+	speed = 0.0
+	_climb_intent = Vector2i.ZERO
+	velocity.x = 0.0
+
+func _is_wall(collider: Object) -> bool:
+	if collider is FloorSpan:
+		return false
+	return collider is StaticBody2D
+
+func _reached_line(feet_y: float, line: float) -> bool:
+	if line == INF:
+		return false
+	if _climb_dir.y < 0:
+		return feet_y <= line + FLOOR_SLACK
+	return feet_y >= line - FLOOR_SLACK
+
+func _set_floor_pass(pass_through: bool) -> void:
+	if board == null:
+		return
+	for span in board.floor_bodies():
+		if pass_through:
+			add_collision_exception_with(span)
+		else:
+			remove_collision_exception_with(span)
+
+func _show_carry() -> void:
+	$AnimatedSprite2D.flip_h = direction.x > 0
+	_show_pose("carry")
+	_use_sideways_shape()
+
+func _show_pose(anim_name: String) -> void:
+	var sprite := $AnimatedSprite2D as AnimatedSprite2D
+	if sprite.animation != anim_name or not sprite.is_playing():
+		sprite.play(anim_name)
+
+func _hold_fall_frame(frame_index: int) -> void:
+	var sprite := $AnimatedSprite2D as AnimatedSprite2D
+	if sprite.animation != "fall":
+		sprite.play("fall")
+	sprite.pause()
+	sprite.frame = frame_index
+
+func _use_front_shape() -> void:
+	$FacingFront.disabled = false
+	$Sideways.disabled = true
+
+func _use_sideways_shape() -> void:
+	$Sideways.position.x = SIDEWAYS_SHIFT if direction.x > 0 else -SIDEWAYS_SHIFT
+	$FacingFront.disabled = true
+	$Sideways.disabled = false
