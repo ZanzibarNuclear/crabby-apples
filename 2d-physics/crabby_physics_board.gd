@@ -209,6 +209,21 @@ func cup_position(cell: Vector2i) -> Vector2:
 func cell_at(world: Vector2) -> Vector2i:
 	return tiles.local_to_map(tiles.to_local(world))
 
+func feet_cell(feet: Vector2) -> Vector2i:
+	return cell_at(feet)
+
+func floor_number(cell: Vector2i) -> int:
+	return cell.y
+
+func cell_x(cell: Vector2i) -> float:
+	return cell_center(cell).x
+
+func shaft_feet_lines(cell: Vector2i) -> Array[float]:
+	var lines: Array[float] = []
+	for shaft_cell in shaft_cells(cell):
+		lines.append(climb_feet_y(shaft_cell))
+	return lines
+
 func is_hole(cell: Vector2i) -> bool:
 	return _atlas(cell) == ATLAS_HOLE
 

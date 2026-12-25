@@ -1,13 +1,18 @@
 extends Node2D
 
-const APPLE := preload("res://2d-physics/crabby_apple_physics_2d.tscn")
+const ROTTEN := preload("res://2d-physics/rotten_apple_physics_2d.tscn")
+const GOLDEN := preload("res://2d-physics/golden_apple_physics_2d.tscn")
+const GREEN := preload("res://2d-physics/green_apple_physics_2d.tscn")
+const SHOVELER := preload("res://2d-physics/shoveler_physics.tscn")
 const HOLE_CUP := preload("res://2d-physics/hole_cup.tscn")
+const SHOVELER_FEET_FROM_ORIGIN := 12.0
 const LIFT_SPEED := 20.0
 const FILL_STEPS := 3
 const STAND_FEET_SLACK := 1.3
 const STUCK_TIME := 10.0
 
 @onready var board: Node2D = $CrabbyPhysicsBoard
+var shoveler: ShovelerPhysics2D
 var _cups: Dictionary = {}
 var _hole_apples: Dictionary = {}
 var _lifts: Dictionary = {}
@@ -16,9 +21,10 @@ var _falling: Dictionary = {}
 
 func _ready() -> void:
 	_register_scene_cup()
-	var climber := spawn_apple(Vector2i(4, 2))
-	climber.ladder_loop = true
-	climber.speed = 0.0
+	spawn_shoveler(Vector2i(8, 2))
+	spawn_apple(Vector2i(5, 2), GOLDEN, Vector2i.RIGHT)
+	spawn_apple(Vector2i(5, 4), GREEN)
+	spawn_apple(Vector2i(7, 1), ROTTEN)
 
 func _physics_process(delta: float) -> void:
 	for cell in _stuck_left.keys():
@@ -31,11 +37,25 @@ func _physics_process(delta: float) -> void:
 	for apple in _falling.keys():
 		_step_fall(apple)
 
-func spawn_apple(cell: Vector2i) -> RigidBody2D:
-	var apple := APPLE.instantiate() as RigidBody2D
+func spawn_shoveler(cell: Vector2i) -> ShovelerPhysics2D:
+	shoveler = SHOVELER.instantiate() as ShovelerPhysics2D
+	add_child(shoveler)
+	shoveler.global_position = Vector2(board.cell_center(cell).x, board.climb_feet_y(cell) - SHOVELER_FEET_FROM_ORIGIN)
+	return shoveler
+
+func spawn_apple(cell: Vector2i, packed: PackedScene = ROTTEN, facing: Vector2i = Vector2i.ZERO) -> CrabbyApplePhysics2D:
+	var apple := packed.instantiate() as CrabbyApplePhysics2D
+	apple.board = board
+	if facing != Vector2i.ZERO:
+		apple.direction = facing
+	elif randi() % 2 == 0:
+		apple.direction = Vector2i.LEFT
+	else:
+		apple.direction = Vector2i.RIGHT
 	add_child(apple)
 	place_apple(apple, cell)
-	apple.get_node("Rotten").play("default")
+	apple.begin()
+	apple.get_node("Sprite").play("default")
 	return apple
 
 func place_apple(apple: RigidBody2D, cell: Vector2i) -> void:

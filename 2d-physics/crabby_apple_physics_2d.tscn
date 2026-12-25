@@ -46,7 +46,7 @@ max_contacts_reported = 8
 script = ExtResource("1_uqgmf")
 metadata/_edit_group_ = true
 
-[node name="Rotten" type="AnimatedSprite2D" parent="." unique_id=2078884757]
+[node name="Sprite" type="AnimatedSprite2D" parent="." unique_id=2078884757]
 sprite_frames = SubResource("SpriteFrames_2lsa8")
 animation = &"default"
 

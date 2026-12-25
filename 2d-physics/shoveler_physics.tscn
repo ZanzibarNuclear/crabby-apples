@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://b378n2wlkg3sh"]
 
+[ext_resource type="Script" path="res://2d-physics/shoveler_physics_2d.gd" id="1_script"]
 [ext_resource type="Texture2D" uid="uid://xctk5oq5vwd" path="res://art/2d/shovel-man-carry.png" id="1_o8bne"]
 [ext_resource type="Texture2D" uid="uid://pcot5eoxk5ms" path="res://art/2d/shovel-man-climb-1.png" id="2_wtaiv"]
 [ext_resource type="Texture2D" uid="uid://uvg0oh5bs58r" path="res://art/2d/shovel-man-climb-2.png" id="3_nwtme"]
@@ -91,6 +92,7 @@ size = Vector2(16, 24)
 size = Vector2(15, 25)
 
 [node name="ShovelerPhysics" type="CharacterBody2D" unique_id=1984645537]
+script = ExtResource("1_script")
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=1974458424]
 sprite_frames = SubResource("SpriteFrames_005n7")
