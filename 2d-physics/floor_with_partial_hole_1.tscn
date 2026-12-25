@@ -1,0 +1,28 @@
+[gd_scene format=3 uid="uid://cfcsn7kbwb8ae"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_272bh"]
+size = Vector2(7, 4)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_5vw27"]
+size = Vector2(7, 4)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_kek77"]
+size = Vector2(18, 3)
+
+[node name="FloorWithPartialHole1" type="StaticBody2D" unique_id=464209793]
+metadata/_edit_group_ = true
+
+[node name="LeftLip" type="CollisionShape2D" parent="." unique_id=1000803812]
+position = Vector2(-12.5, 14)
+shape = SubResource("RectangleShape2D_272bh")
+debug_color = Color(0.78007424, 0.4347937, 0.10229268, 0.41960785)
+
+[node name="RightLip" type="CollisionShape2D" parent="." unique_id=1023713543]
+position = Vector2(12.5, 14)
+shape = SubResource("RectangleShape2D_5vw27")
+debug_color = Color(0.78007424, 0.4347937, 0.10229268, 0.41960785)
+
+[node name="ThinFloor" type="CollisionShape2D" parent="." unique_id=1912578742]
+position = Vector2(0, 14.5)
+shape = SubResource("RectangleShape2D_kek77")
+debug_color = Color(0.78039217, 0.43529412, 0.101960786, 0.41960785)

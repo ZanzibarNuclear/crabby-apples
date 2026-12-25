@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://bsw2gvtbb472"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_r0hmh"]
+size = Vector2(18, 32)
+
+[node name="LadderSegment" type="Area2D" unique_id=1921491656]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=429672695]
+position = Vector2(0, -5)
+shape = SubResource("RectangleShape2D_r0hmh")
+debug_color = Color(0.2, 0.7, 0.95, 0.35)
