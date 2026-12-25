@@ -29,7 +29,7 @@ physics_material_override = SubResource("PhysicsMaterial_uqgmf")
 can_sleep = false
 lock_rotation = true
 contact_monitor = true
-max_contacts_reported = 1
+max_contacts_reported = 8
 script = ExtResource("1_uqgmf")
 metadata/_edit_group_ = true
 

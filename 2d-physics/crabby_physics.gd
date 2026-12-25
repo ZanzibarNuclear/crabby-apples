@@ -1,11 +1,32 @@
 extends Node2D
 
 const APPLE := preload("res://2d-physics/crabby_apple_physics_2d.tscn")
+const HOLE_CUP := preload("res://2d-physics/hole_cup.tscn")
+const LIFT_SPEED := 20.0
+const FILL_STEPS := 3
+const STAND_FEET_SLACK := 1.3
+const STUCK_TIME := 10.0
 
 @onready var board: Node2D = $CrabbyPhysicsBoard
+var _cups: Dictionary = {}
+var _hole_apples: Dictionary = {}
+var _lifts: Dictionary = {}
+var _stuck_left: Dictionary = {}
 
 func _ready() -> void:
+	_register_scene_cup()
 	spawn_apple(Vector2i(1, 0))
+	spawn_apple(Vector2i(3, 0))
+	spawn_apple(Vector2i(0, 3))
+
+func _physics_process(delta: float) -> void:
+	for cell in _stuck_left.keys():
+		_stuck_left[cell] -= delta
+		if _stuck_left[cell] <= 0.0:
+			_stuck_left.erase(cell)
+			lift_apple(cell)
+	for cell in _lifts.keys():
+		_step_lift(cell, delta)
 
 func spawn_apple(cell: Vector2i) -> RigidBody2D:
 	var apple := APPLE.instantiate() as RigidBody2D
@@ -24,3 +45,104 @@ func _collision_bottom(apple: RigidBody2D) -> float:
 	var legs := apple.get_node("CollisionLegs") as CollisionShape2D	
 	var bottom := legs.shape.get_rect().end.y
 	return bottom
+
+func hole_has_cup(cell: Vector2i) -> bool:
+	return _cups.has(cell)
+
+func catch_apple(apple: RigidBody2D, cell: Vector2i) -> AnimatableBody2D:
+	if _cups.has(cell):
+		apple.caught = true
+		apple.speed = 0.0
+		apple.linear_velocity.x = 0.0
+		apple.angular_velocity = 0.0
+		return _cups[cell]
+	var cup := HOLE_CUP.instantiate() as AnimatableBody2D
+	cup.position = board.cup_position(cell)
+	add_child(cup)
+	_cups[cell] = cup
+	_hole_apples[cell] = apple
+	apple.caught = true
+	apple.speed = 0.0
+	apple.linear_velocity.x = 0.0
+	apple.angular_velocity = 0.0
+	_start_stuck_timer(cell)
+	return cup
+
+func _start_stuck_timer(cell: Vector2i) -> void:
+	if _lifts.has(cell) or _stuck_left.has(cell):
+		return
+	_stuck_left[cell] = STUCK_TIME
+
+func lift_apple(cell: Vector2i) -> void:
+	_stuck_left.erase(cell)
+	if not _cups.has(cell) or _lifts.has(cell):
+		return
+	var cup: AnimatableBody2D = _cups[cell]
+	var apple: RigidBody2D = _hole_apples.get(cell)
+	if apple == null:
+		return
+	var feet_offset: float = apple.feet_position().y - apple.global_position.y
+	var stand: Vector2 = board.stand_position(cell)
+	var target_y: float = stand.y + STAND_FEET_SLACK - feet_offset
+	var rise: float = apple.global_position.y - target_y
+	if rise <= 0.0:
+		_finish_lift(cell)
+		return
+	board.hold_hole(cell)
+	_lifts[cell] = {
+		"cup": cup,
+		"apple": apple,
+		"start_y": cup.position.y,
+		"end_y": cup.position.y - rise,
+		"y": cup.position.y,
+		"fills": 0,
+	}
+
+func _step_lift(cell: Vector2i, delta: float) -> void:
+	var lift: Dictionary = _lifts[cell]
+	var cup: AnimatableBody2D = lift.cup
+	lift.y = maxf(lift.end_y, lift.y - LIFT_SPEED * delta)
+	cup.position.y = lift.y
+	var span: float = maxf(lift.start_y - lift.end_y, 1.0)
+	var risen: float = lift.start_y - lift.y
+	var fills_due := FILL_STEPS
+	if risen < span:
+		fills_due = int(floor(risen / span * float(FILL_STEPS)))
+	while lift.fills < fills_due:
+		board.fill(cell)
+		lift.fills += 1
+	if lift.y > lift.end_y:
+		return
+	_finish_lift(cell)
+
+func _finish_lift(cell: Vector2i) -> void:
+	while board.fill(cell):
+		pass
+	board.release_hole(cell)
+	var cup: AnimatableBody2D = _cups.get(cell)
+	if cup != null:
+		_cups.erase(cell)
+		cup.queue_free()
+	var apple: RigidBody2D = _hole_apples.get(cell)
+	if apple != null:
+		apple.caught = false
+		apple.speed = 0.0
+		apple.linear_velocity = Vector2.ZERO
+		apple.angular_velocity = 0.0
+		_hole_apples.erase(cell)
+	_lifts.erase(cell)
+
+func _register_scene_cup() -> void:
+	var cup := get_node_or_null("HoleCup") as AnimatableBody2D
+	if cup == null:
+		return
+	var cell: Vector2i = board.cell_at(cup.position - board.CUP_OFFSET)
+	_cups[cell] = cup
+	var apple := get_node_or_null("CrabbyApplePhysics2D") as RigidBody2D
+	if apple == null:
+		return
+	apple.caught = true
+	apple.speed = 0.0
+	apple.linear_velocity = Vector2.ZERO
+	_hole_apples[cell] = apple
+	_start_stuck_timer(cell)

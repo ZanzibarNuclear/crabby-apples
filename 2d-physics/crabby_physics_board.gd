@@ -26,6 +26,7 @@ const LIP := 7.0
 
 @onready var tiles: TileMapLayer = $GameBoardTiles
 var _spans: Dictionary = {}
+var _held_holes: Dictionary = {}
 var _speed := 0.75
 var _demo_cell := Vector2i(3, 4)
 var _demo_filling := false
@@ -95,6 +96,36 @@ func stand_position(cell: Vector2i) -> Vector2:
 	# Feet rest 5 px above the bottom of the tile.
 	return tiles.to_global(tiles.map_to_local(cell) + Vector2(0, 11))
 
+# Measured from the cup holding an apple in the hole at cell (1, 0).
+const CUP_OFFSET := Vector2(0, 30)
+
+func cup_position(cell: Vector2i) -> Vector2:
+	return tiles.to_global(tiles.map_to_local(cell) + CUP_OFFSET)
+
+func cell_at(world: Vector2) -> Vector2i:
+	return tiles.local_to_map(tiles.to_local(world))
+
+func is_hole(cell: Vector2i) -> bool:
+	return _atlas(cell) == ATLAS_HOLE
+
+func cell_center(cell: Vector2i) -> Vector2:
+	return tiles.to_global(tiles.map_to_local(cell))
+
+func hole_gap(world: Vector2, cell: Vector2i) -> bool:
+	if not is_hole(cell):
+		return false
+	var center_x := tiles.to_global(tiles.map_to_local(cell)).x
+	var into := world.x - (center_x - TILE_SIZE * 0.5)
+	return into >= LIP and into < TILE_SIZE - LIP
+
+func hold_hole(cell: Vector2i) -> void:
+	_held_holes[cell] = true
+	_rebuild_row(cell.y)
+
+func release_hole(cell: Vector2i) -> void:
+	_held_holes.erase(cell)
+	_rebuild_row(cell.y)
+
 func _atlas(cell: Vector2i) -> Vector2i:
 	if tiles.get_cell_source_id(cell) == -1:
 		return Vector2i(-1, -1)
@@ -128,7 +159,7 @@ func _segments_for(row: int) -> Array[Vector2]:
 		var left := center_x - TILE_SIZE * 0.5
 		var right := center_x + TILE_SIZE * 0.5
 		var atlas := _atlas(cell)
-		if atlas == ATLAS_HOLE:
+		if atlas == ATLAS_HOLE or _held_holes.has(cell):
 			pieces.append(Vector2(left, left + LIP))
 			pieces.append(Vector2(right - LIP, right))
 		elif _is_walkable(atlas):
