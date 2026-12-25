@@ -28,6 +28,8 @@ size = Vector2(10, 9.5)
 physics_material_override = SubResource("PhysicsMaterial_uqgmf")
 can_sleep = false
 lock_rotation = true
+contact_monitor = true
+max_contacts_reported = 1
 script = ExtResource("1_uqgmf")
 metadata/_edit_group_ = true
 
