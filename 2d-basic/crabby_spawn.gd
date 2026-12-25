@@ -17,9 +17,9 @@ func spawn(game: CrabbyApplesBasic2D) -> void:
 			continue
 		_place_apple(game, apple_spawn, blocked)
 
-func roll_random(game: CrabbyApplesBasic2D) -> LevelDefinitionBasic2D:
+func roll_random(game: CrabbyApplesBasic2D) -> LevelDefinition:
 	var template := game.levels.random_level
-	var rolled := LevelDefinitionBasic2D.new()
+	var rolled := LevelDefinition.new()
 	game.board.restore_opening()
 	var open: Array[Vector2i] = []
 	var height: int = game.board.used_cells().size.y
@@ -35,18 +35,18 @@ func roll_random(game: CrabbyApplesBasic2D) -> LevelDefinitionBasic2D:
 	var room: int = mini(template.max_apples, open.size())
 	var least: int = mini(template.min_apples, room)
 	var count := 0 if room <= 0 else randi_range(least, room)
-	var apples: Array[AppleSpawnBasic2D] = []
+	var apples: Array[AppleSpawn] = []
 	for index in count:
 		var spot: Vector2i = open[index]
-		var spawn_apple := AppleSpawnBasic2D.new()
+		var spawn_apple := AppleSpawn.new()
 		spawn_apple.floor_number = spot.y
 		spawn_apple.column = spot.x
-		spawn_apple.facing = AppleSpawnBasic2D.Facing.RIGHT if randi() % 2 == 0 else AppleSpawnBasic2D.Facing.LEFT
+		spawn_apple.facing = AppleSpawn.Facing.RIGHT if randi() % 2 == 0 else AppleSpawn.Facing.LEFT
 		apples.append(spawn_apple)
 	rolled.apples = apples
 	return rolled
 
-func level_this_round(game: CrabbyApplesBasic2D) -> LevelDefinitionBasic2D:
+func level_this_round(game: CrabbyApplesBasic2D) -> LevelDefinition:
 	if game.uses_random_layout():
 		return game.rolled_layout()
 	if game.levels == null:
@@ -56,7 +56,7 @@ func level_this_round(game: CrabbyApplesBasic2D) -> LevelDefinitionBasic2D:
 		return null
 	return game.levels.rounds[index]
 
-func _place_apple(game: CrabbyApplesBasic2D, apple_spawn: AppleSpawnBasic2D, blocked: Array[Node2D]) -> void:
+func _place_apple(game: CrabbyApplesBasic2D, apple_spawn: AppleSpawn, blocked: Array[Node2D]) -> void:
 	var apple := _scene_for(apple_spawn.kind).instantiate() as CrabbyBasic2D
 	var feet: Vector2 = game.board.feet_at(apple_spawn.floor_number, apple_spawn.column)
 	if feet == Vector2.INF:
@@ -84,11 +84,11 @@ func _misses_everyone(game: CrabbyApplesBasic2D, apple: Area2D, feet: Vector2, b
 			return false
 	return true
 
-func _scene_for(kind: AppleSpawnBasic2D.Kind) -> PackedScene:
+func _scene_for(kind: AppleSpawn.Kind) -> PackedScene:
 	match kind:
-		AppleSpawnBasic2D.Kind.GOLDEN:
+		AppleSpawn.Kind.GOLDEN:
 			return GOLDEN_SCENE
-		AppleSpawnBasic2D.Kind.GREEN:
+		AppleSpawn.Kind.GREEN:
 			return GREEN_SCENE
 		_:
 			return ROTTEN_SCENE

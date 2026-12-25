@@ -11,6 +11,9 @@ const FILL_STEPS := 3
 const STAND_FEET_SLACK := 1.3
 const STUCK_TIME := 10.0
 
+@export var level_number: int = 1
+@export var levels: GameLevels
+
 @onready var board: Node2D = $CrabbyPhysicsBoard
 var shoveler: ShovelerPhysics2D
 var _cups: Dictionary = {}
@@ -20,11 +23,38 @@ var _stuck_left: Dictionary = {}
 var _falling: Dictionary = {}
 
 func _ready() -> void:
-	_register_scene_cup()
-	spawn_shoveler(Vector2i(7, 3))
-	spawn_apple(Vector2i(0, 3), GOLDEN, Vector2i.RIGHT)
-	spawn_apple(Vector2i(0, 4), GREEN)
-	spawn_apple(Vector2i(7, 1), ROTTEN)
+	_start_round()
+
+func _start_round() -> void:
+	var level := _level_this_round()
+	if level == null:
+		return
+	spawn_shoveler(board.cell_on_floor(level.shoveler_floor, level.shoveler_column))
+	for apple_spawn in level.apples:
+		if apple_spawn == null:
+			continue
+		spawn_apple(
+			board.cell_on_floor(apple_spawn.floor_number, apple_spawn.column),
+			_scene_for(apple_spawn.kind),
+			apple_spawn.facing_dir()
+		)
+
+func _level_this_round() -> LevelDefinition:
+	if levels == null:
+		return null
+	var index := level_number - 1
+	if index < 0 or index >= levels.rounds.size():
+		return null
+	return levels.rounds[index]
+
+func _scene_for(kind: AppleSpawn.Kind) -> PackedScene:
+	match kind:
+		AppleSpawn.Kind.GOLDEN:
+			return GOLDEN
+		AppleSpawn.Kind.GREEN:
+			return GREEN
+		_:
+			return ROTTEN
 
 func _physics_process(delta: float) -> void:
 	for cell in _stuck_left.keys():
@@ -213,18 +243,3 @@ func _finish_lift(cell: Vector2i) -> void:
 		apple.resume_after_escape()
 		_hole_apples.erase(cell)
 	_lifts.erase(cell)
-
-func _register_scene_cup() -> void:
-	var cup := get_node_or_null("HoleCup") as AnimatableBody2D
-	if cup == null:
-		return
-	var cell: Vector2i = board.cell_at(cup.position - board.CUP_OFFSET)
-	_cups[cell] = cup
-	var apple := get_node_or_null("CrabbyApplePhysics2D") as RigidBody2D
-	if apple == null:
-		return
-	apple.caught = true
-	apple.speed = 0.0
-	apple.linear_velocity = Vector2.ZERO
-	_hole_apples[cell] = apple
-	_start_stuck_timer(cell)

@@ -1,8 +1,8 @@
 @tool
-class_name LevelDefinitionBasic2D
+class_name LevelDefinition
 extends Resource
 
-# One round inside 2d-basic/levels.tres.
+# One round inside levels/levels.tres.
 # The round number is its place in that list: the first round is level 1.
 # fixed shows the apple grid. random is rolled when the round starts:
 # a new shoveler spot, and a new set of apples, up to max_apples.
@@ -19,7 +19,7 @@ enum Placement { FIXED, RANDOM }
 @export_range(0, 5) var shoveler_floor: int = 1
 @export_range(0, 9) var shoveler_column: int = 7
 
-@export var apples: Array[AppleSpawnBasic2D] = []
+@export var apples: Array[AppleSpawn] = []
 # A random round rolls between these two counts. The cells and the
 # shoveler's cell are chosen again every time the round starts.
 @export_range(1, 10) var min_apples: int = 5

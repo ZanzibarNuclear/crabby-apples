@@ -7,7 +7,7 @@ const CLEAR_PAUSE := 5.0
 const START_LIVES := 3
 
 @export var level_number: int = 1
-@export var levels: GameLevelsBasic2D
+@export var levels: GameLevels
 
 @onready var board: CrabbyGameBoardBasic2D = $CrabbyGameBoard
 @onready var ui: CrabbyUIBasic2D = $CrabbyUI
@@ -25,7 +25,7 @@ var lives := START_LIVES
 var _round_over := false
 var _restarting := false
 var _random_run := false
-var _rolled: LevelDefinitionBasic2D
+var _rolled: LevelDefinition
 var _offering_random := false
 var _savoring := false
 var _savor_id := 0
@@ -75,7 +75,7 @@ func remember_apple(apple: CrabbyBasic2D) -> void:
 func uses_random_layout() -> bool:
 	return _random_run
 
-func rolled_layout() -> LevelDefinitionBasic2D:
+func rolled_layout() -> LevelDefinition:
 	return _rolled
 
 func register_apple(apple: CrabbyBasic2D) -> void:

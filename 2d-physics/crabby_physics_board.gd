@@ -28,45 +28,9 @@ const STAND_FEET_SLACK := 1.3
 @onready var tiles: TileMapLayer = $GameBoardTiles
 var _spans: Dictionary = {}
 var _held_holes: Dictionary = {}
-var _speed := 0.75
-var _demo_cell := Vector2i(3, 4)
-var _demo_filling := false
-var _count := 0.0
-var _restore_demo_cell := Vector2i(5, 4)
-var _restore_beat := 0.0
 
 func _ready() -> void:
-	get_tree().debug_collisions_hint = false
 	_set_up_board_constraints()
-	_to_solid(Vector2i(3, 0))
-	_to_partial_1(Vector2i(3, 1))
-	_to_partial_2(Vector2i(3, 2))
-	_to_hole(Vector2i(3, 3))
-
-func _process(_delta: float) -> void:
-	dig_fill_demo(_delta)
-	restore_demo(_delta)
-
-func dig_fill_demo(delta: float):
-	_count += delta
-	if _count < _speed:
-		return
-	if _demo_filling:
-		if not fill(_demo_cell):
-			_demo_filling = false
-	elif not dig(_demo_cell):
-		_demo_filling = true
-	_count = 0.0
-
-func restore_demo(delta: float):
-	_restore_beat += delta
-	if _restore_beat < _speed:
-		return
-	if _demo_filling:
-		restore(_restore_demo_cell)
-	else:
-		_to_hole(_restore_demo_cell)
-	_restore_beat = 0.0
 
 func _set_up_board_constraints() -> void:
 	var rows: Dictionary = {}
@@ -204,8 +168,16 @@ func cell_at(world: Vector2) -> Vector2i:
 func feet_cell(feet: Vector2) -> Vector2i:
 	return cell_at(feet)
 
+# Floor number 0 is the ground-floor row. Floor 1 is the row above it.
 func floor_number(cell: Vector2i) -> int:
-	return cell.y
+	return _bottom_row() - cell.y
+
+func cell_on_floor(number: int, column: int) -> Vector2i:
+	return Vector2i(column, _bottom_row() - number)
+
+func _bottom_row() -> int:
+	var bounds := tiles.get_used_rect()
+	return bounds.position.y + bounds.size.y - 1
 
 func cell_x(cell: Vector2i) -> float:
 	return cell_center(cell).x
@@ -314,15 +286,6 @@ func _rebuild_row(row: int) -> void:
 	if span == null:
 		return
 	span.rebuild(_segments_for(row))
-
-func _to_partial_1(cell: Vector2i) -> void:
-	_set_stage(cell, ATLAS_PARTIAL_1)
-
-func _to_partial_2(cell: Vector2i) -> void:
-	_set_stage(cell, ATLAS_PARTIAL_2)
-
-func _to_hole(cell: Vector2i) -> void:
-	_set_stage(cell, ATLAS_HOLE)
 
 func _to_solid(cell: Vector2i) -> void:
 	_set_stage(cell, ATLAS_FLOOR)

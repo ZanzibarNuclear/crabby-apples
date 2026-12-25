@@ -43,4 +43,4 @@ A chain smash is worth 5 extra points. Clearing a level is worth 20 and restores
 - `CrabbyApplesBasic2D` runs the round: spawn, score, lives, pause, and level advance.
 - `CrabbyUIBasic2D` draws the frame, help, and confirm dialogs. `CrabbyCameraBasic2D` fits the board in the play area.
 
-Levels live in `2d-basic/levels.tres`. Each round lists apple kinds, floors, columns, and facing. The `crabby_levels` editor plugin shows that list as a grid.
+Levels live in `levels/levels.tres`. Each round lists apple kinds, floors, columns, and facing. The `crabby_levels` editor plugin shows that list as a grid.
