@@ -21,6 +21,7 @@ var dying := false
 var stunned := false
 var splatted := false
 var halted := false
+var waiting := true
 var smash_floor := 0
 var _stun_left := 0.0
 var _climb_column := -1
@@ -42,7 +43,7 @@ func _ready() -> void:
 		direction = Vector2i.LEFT if randi() % 2 == 0 else Vector2i.RIGHT
 
 func begin() -> void:
-	pass
+	waiting = false
 
 func resume_after_escape() -> void:
 	caught = false
@@ -50,6 +51,7 @@ func resume_after_escape() -> void:
 	dying = false
 	stunned = false
 	halted = false
+	waiting = false
 	speed = SPEED
 	move.resume(self)
 	_hole = Vector2i(-1, -1)
@@ -141,7 +143,7 @@ func feet_cell() -> Vector2i:
 	return board.feet_cell(feet_position())
 
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
-	if splatted or stunned or halted:
+	if splatted or stunned or halted or waiting:
 		state.linear_velocity = Vector2.ZERO
 		state.angular_velocity = 0.0
 		return
@@ -183,7 +185,7 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 func _physics_process(delta: float) -> void:
 	if _bounce_left > 0.0:
 		_bounce_left -= delta
-	if caught or falling or dying or splatted or halted:
+	if caught or falling or dying or splatted or halted or waiting:
 		return
 	if board == null:
 		var game := get_parent()
@@ -205,6 +207,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_walk_choice()
 	if climbing():
+		return
+	if _turn_from_taken_hole():
 		return
 	_try_hole()
 
@@ -258,14 +262,20 @@ func _sprite() -> AnimatedSprite2D:
 	return get_node("Sprite") as AnimatedSprite2D
 
 func _can_bounce() -> bool:
-	return not (caught or falling or dying or stunned or splatted or halted or _filling)
+	return not (caught or falling or dying or stunned or splatted or halted or waiting or _filling)
 
 func _bounce_apples(state: PhysicsDirectBodyState2D) -> bool:
 	if _bounce_left > 0.0 or not _can_bounce():
 		return false
 	for index in state.get_contact_count():
 		var other := state.get_contact_collider_object(index) as CrabbyApplePhysics2D
-		if other == null or other == self or not other._can_bounce():
+		if other == null or other == self:
+			continue
+		if other.caught or (other.get_parent() != null and other.get_parent().has_method("apple_is_escaping") and other.get_parent().apple_is_escaping(other)):
+			_reverse_from(other, state)
+			_bounce_left = 0.2
+			return true
+		if not other._can_bounce():
 			continue
 		_reverse_from(other, state)
 		_bounce_left = 0.2
@@ -481,10 +491,36 @@ func _try_hole() -> void:
 		return
 	if linear_velocity.y < 20.0:
 		return
+	if game.has_method("hole_taken") and game.hole_taken(_hole, self):
+		_reverse_walk()
+		return
 	if game.hole_has_cup(_hole):
+		_reverse_walk()
 		return
 	caught = true
 	game.catch_apple(self, _hole)
+
+func _turn_from_taken_hole() -> bool:
+	var game := get_parent()
+	if game == null or not game.has_method("hole_taken"):
+		return false
+	var here: Vector2i = feet_cell()
+	var hole := here
+	if not board.is_hole(hole):
+		hole = Vector2i(here.x + direction.x, here.y)
+		if not board.is_hole(hole):
+			return false
+		if board.ladder_center_between(here.y, global_position.x, board.cell_center(hole).x) != INF:
+			return false
+	if not game.hole_taken(hole, self):
+		return false
+	_reverse_walk()
+	return true
+
+func _reverse_walk() -> void:
+	direction = -direction if direction.x != 0 else Vector2i.LEFT
+	_seen_x = feet_position().x
+	_hole = Vector2i(-1, -1)
 
 func _remember_floor() -> void:
 	if absf(linear_velocity.y) > 8.0:

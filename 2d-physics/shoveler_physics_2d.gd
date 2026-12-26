@@ -28,6 +28,7 @@ var _falling := false
 var _landing := false
 var _land_left := 0.0
 var _dead := false
+var _started := false
 var _fall_hole := Vector2i(-1, -1)
 var _fall_span: StaticBody2D
 var _lining_up := false
@@ -55,11 +56,21 @@ func go_left() -> void:
 	direction = Vector2i.LEFT
 	speed = SPEED
 	_show_carry()
+	_note_first_step()
 
 func go_right() -> void:
 	direction = Vector2i.RIGHT
 	speed = SPEED
 	_show_carry()
+	_note_first_step()
+
+func _note_first_step() -> void:
+	if _started or _dead:
+		return
+	_started = true
+	var game := get_parent()
+	if game != null and game.has_method("begin_apples"):
+		game.begin_apples()
 
 func face_front() -> void:
 	speed = 0.0
@@ -320,6 +331,7 @@ func _steer_toward_ladder() -> void:
 		go_left()
 
 func _start_climb(dir: Vector2i) -> void:
+	_note_first_step()
 	var cell: Vector2i = board.feet_cell(feet_position())
 	_climbing = true
 	_climb_dir = dir
@@ -370,6 +382,9 @@ func _start_landing() -> void:
 	velocity = Vector2.ZERO
 	_restore_fall_span()
 	_hold_fall_frame(1)
+	var game := get_parent()
+	if game != null and game.has_method("play_sound"):
+		game.play_sound("ooph")
 
 func _should_fall() -> bool:
 	if not _in_hole_gap():
@@ -697,6 +712,11 @@ func _begin_swing() -> void:
 	$AnimatedSprite2D.flip_h = direction == Vector2i.RIGHT
 	_show_pose("dig" if _lineup_opening else "smash")
 	_use_sideways_shape()
+	var game := get_parent()
+	if game != null and game.has_method("play_scoop_sound"):
+		if game.has_method("escaping_apple_in") and game.escaping_apple_in(_scoop_cell) != null:
+			return
+		game.play_scoop_sound(_lineup_opening, _scoop_cell)
 
 func _apply_scoop() -> void:
 	if _lineup_opening:

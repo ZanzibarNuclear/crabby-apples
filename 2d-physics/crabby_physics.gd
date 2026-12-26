@@ -91,7 +91,6 @@ func spawn_apple(cell: Vector2i, packed: PackedScene = ROTTEN, facing: Vector2i 
 		apple.direction = Vector2i.RIGHT
 	add_child(apple)
 	place_apple(apple, cell)
-	apple.begin()
 	apple.get_node("Sprite").play("default")
 	return apple
 
@@ -108,6 +107,22 @@ func _collision_bottom(apple: RigidBody2D) -> float:
 
 func hole_has_cup(cell: Vector2i) -> bool:
 	return _cups.has(cell)
+
+func hole_taken(cell: Vector2i, except: CrabbyApplePhysics2D = null) -> bool:
+	if hole_apple_in(cell) != null and hole_apple_in(cell) != except:
+		return true
+	for apple in live_apples():
+		if apple == except:
+			continue
+		if apple.caught and apple.feet_cell() == cell:
+			return true
+		if apple._hole == cell and (apple.falling or board.hole_gap(apple.global_position, cell)):
+			return true
+	return false
+
+func begin_apples() -> void:
+	for apple in live_apples():
+		apple.begin()
 
 func live_apples() -> Array[CrabbyApplePhysics2D]:
 	var live: Array[CrabbyApplePhysics2D] = []
@@ -155,6 +170,7 @@ func knock_through(apple: CrabbyApplePhysics2D) -> void:
 
 func on_shoveler_died() -> void:
 	_round_over = true
+	play_sound("clank")
 	for apple in live_apples():
 		apple.halt()
 
@@ -218,6 +234,7 @@ func splat_apple(apple: RigidBody2D) -> void:
 	_falling.erase(apple)
 	_clear_fall_span(apple)
 	apple.play_splat()
+	play_sound("splat")
 
 func _finish_knock_land(apple: CrabbyApplePhysics2D, land_cell: Vector2i) -> void:
 	_falling.erase(apple)
@@ -227,6 +244,7 @@ func _finish_knock_land(apple: CrabbyApplePhysics2D, land_cell: Vector2i) -> voi
 	var fallen: int = apple.smash_floor - board.floor_number(land_cell)
 	if fallen >= apple.floors_to_splat():
 		apple.play_splat()
+		play_sound("splat")
 		return
 	place_apple(apple, land_cell)
 	apple.begin_stun()
@@ -380,3 +398,28 @@ func _finish_lift(cell: Vector2i) -> void:
 		apple.resume_after_escape()
 		_hole_apples.erase(cell)
 	_lifts.erase(cell)
+
+func play_scoop_sound(opening: bool, cell: Vector2i) -> void:
+	if opening or stuck_apple_in(cell) == null:
+		play_sound("dig")
+	else:
+		play_sound("smash")
+
+func play_sound(kind: String) -> void:
+	var node_name := ""
+	match kind:
+		"dig":
+			node_name = "DiggingSound"
+		"smash":
+			node_name = "SmashingSound"
+		"splat":
+			node_name = "SplatSound"
+		"ooph":
+			node_name = "OophSound"
+		"clank":
+			node_name = "ClankSound"
+		_:
+			return
+	var player := get_node_or_null(node_name) as AudioStreamPlayer
+	if player != null:
+		player.play()
