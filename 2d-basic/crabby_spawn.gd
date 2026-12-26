@@ -47,14 +47,7 @@ func roll_random(game: CrabbyApplesBasic2D) -> LevelDefinition:
 	return rolled
 
 func level_this_round(game: CrabbyApplesBasic2D) -> LevelDefinition:
-	if game.uses_random_layout():
-		return game.rolled_layout()
-	if game.levels == null:
-		return null
-	var index := game.level_number - 1
-	if index < 0 or index >= game.levels.rounds.size():
-		return null
-	return game.levels.rounds[index]
+	return game.round.level_this_round()
 
 func _place_apple(game: CrabbyApplesBasic2D, apple_spawn: AppleSpawn, blocked: Array[Node2D]) -> void:
 	var apple := _scene_for(apple_spawn.kind).instantiate() as CrabbyBasic2D

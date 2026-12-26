@@ -1,10 +1,10 @@
-class_name CrabbyCameraBasic2D
+class_name CrabbyCamera
 extends Camera2D
 
 # The one view. It fits the board into the frame's play opening and keeps it centered there.
 # The opening is the PlayArea control, so editing the frame changes the fit.
 
-@export var board: CrabbyGameBoardBasic2D
+@export var board: Node2D
 @export var play_area: Control
 
 func _ready() -> void:
@@ -15,10 +15,10 @@ func _ready() -> void:
 	fit_board.call_deferred()
 
 func fit_board() -> void:
-	if board == null or play_area == null:
+	if board == null or play_area == null or not board.has_method("board_rect"):
 		return
 	var opening := _opening()
-	var board_rect := board.board_rect()
+	var board_rect: Rect2 = board.board_rect()
 	if opening.size.x <= 0.0 or opening.size.y <= 0.0 or board_rect.size.x <= 0.0:
 		return
 	var fit: Vector2 = opening.size / board_rect.size

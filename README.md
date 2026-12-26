@@ -6,7 +6,7 @@ Throw-back to the dawn of personal computers.
 
 Crabby Apples is a Godot 4.8 arcade game in the spirit of Apple Panic. Mutant apples roam a brick board. You play the Shoveler: dig holes, trap the apples, and smash them before they reach you.
 
-The playable game is the **2D Basic** variant. Folders for **2D Physics** and **3D Basic** are placeholders for later versions.
+The playable games are the **2D Basic** and **2D Physics** variants. **3D Basic** is a placeholder for a later version.
 
 ## II. Game Play
 
@@ -40,7 +40,7 @@ A chain smash is worth 5 extra points. Clearing a level is worth 20 and restores
 - `CrabbyGameBoardBasic2D` owns the tiles, holes, and ladders.
 - `ShovelerBasic2D` walks, climbs, digs, and smashes.
 - `CrabbyBasic2D` is the apple. Rotten, golden, and green share that body and plug in a movement strategy: random, line-of-sight, or guided missile.
-- `CrabbyApplesBasic2D` runs the round: spawn, score, lives, pause, and level advance.
-- `CrabbyUIBasic2D` draws the frame, help, and confirm dialogs. `CrabbyCameraBasic2D` fits the board in the play area.
+- `CrabbyApplesBasic2D` and the physics game spawn the round and report apple and Shoveler events.
+- `CrabbyUI` draws the frame, help, play-again, quit, and random-level dialogs. `CrabbyCamera` fits the board in the play area. `CrabbyRound` keeps score, lives, pause, retry, clear, and advancement. `CrabbySounds` plays the shared theme and effects.
 
 Levels live in `levels/levels.tres`. Each round lists apple kinds, floors, columns, and facing. The `crabby_levels` editor plugin shows that list as a grid.

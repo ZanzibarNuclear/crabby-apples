@@ -15,23 +15,30 @@ const STUCK_TIME := 10.0
 @export var levels: GameLevels
 
 @onready var board: Node2D = $CrabbyPhysicsBoard
+@onready var ui: CrabbyUI = $CrabbyUI
+@onready var camera: CrabbyCamera = $CrabbyCamera
+@onready var sounds: CrabbySounds = $CrabbySounds
 var shoveler: ShovelerPhysics2D
+var round := CrabbyRound.new()
 var _cups: Dictionary = {}
 var _hole_apples: Dictionary = {}
 var _lifts: Dictionary = {}
 var _stuck_left: Dictionary = {}
 var _falling: Dictionary = {}
 var _fall_spans: Dictionary = {}
-var _round_over := false
 
 func _ready() -> void:
-	_start_round()
+	round.setup(self, ui)
+	camera.play_area = ui.play_area()
+	camera.fit_board()
+	_place_shoveler()
+	spawn_round()
+	round.refresh_pause()
 
-func _start_round() -> void:
-	var level := _level_this_round()
+func spawn_round() -> void:
+	var level := round.level_this_round()
 	if level == null:
 		return
-	spawn_shoveler(board.cell_on_floor(level.shoveler_floor, level.shoveler_column))
 	for apple_spawn in level.apples:
 		if apple_spawn == null:
 			continue
@@ -41,13 +48,34 @@ func _start_round() -> void:
 			apple_spawn.facing_dir()
 		)
 
-func _level_this_round() -> LevelDefinition:
-	if levels == null:
-		return null
-	var index := level_number - 1
-	if index < 0 or index >= levels.rounds.size():
-		return null
-	return levels.rounds[index]
+func roll_random() -> LevelDefinition:
+	var template := levels.random_level
+	var rolled := LevelDefinition.new()
+	board.restore_opening()
+	var open: Array[Vector2i] = []
+	var height: int = board.used_cells().size.y
+	for floor_number in height:
+		for spot in board.spots_on_floor(floor_number):
+			open.append(Vector2i(spot.x, floor_number))
+	open.shuffle()
+	if open.is_empty():
+		return rolled
+	var stand: Vector2i = open.pop_back()
+	rolled.shoveler_floor = stand.y
+	rolled.shoveler_column = stand.x
+	var room: int = mini(template.max_apples, open.size())
+	var least: int = mini(template.min_apples, room)
+	var count := 0 if room <= 0 else randi_range(least, room)
+	var apples: Array[AppleSpawn] = []
+	for index in count:
+		var spot: Vector2i = open[index]
+		var spawn_apple_def := AppleSpawn.new()
+		spawn_apple_def.floor_number = spot.y
+		spawn_apple_def.column = spot.x
+		spawn_apple_def.facing = AppleSpawn.Facing.RIGHT if randi() % 2 == 0 else AppleSpawn.Facing.LEFT
+		apples.append(spawn_apple_def)
+	rolled.apples = apples
+	return rolled
 
 func _scene_for(kind: AppleSpawn.Kind) -> PackedScene:
 	match kind:
@@ -61,7 +89,7 @@ func _scene_for(kind: AppleSpawn.Kind) -> PackedScene:
 func _physics_process(delta: float) -> void:
 	if shoveler != null and not shoveler.is_dead():
 		_check_shoveler_apples()
-	if _round_over:
+	if round.round_over:
 		return
 	for cell in _stuck_left.keys():
 		_stuck_left[cell] -= delta
@@ -74,11 +102,19 @@ func _physics_process(delta: float) -> void:
 		_step_fall(apple)
 
 func spawn_shoveler(cell: Vector2i) -> ShovelerPhysics2D:
-	shoveler = SHOVELER.instantiate() as ShovelerPhysics2D
-	shoveler.board = board
-	add_child(shoveler)
-	shoveler.global_position = Vector2(board.cell_center(cell).x, board.climb_feet_y(cell) - SHOVELER_FEET_FROM_ORIGIN)
+	if shoveler == null or not is_instance_valid(shoveler):
+		shoveler = SHOVELER.instantiate() as ShovelerPhysics2D
+		shoveler.board = board
+		add_child(shoveler)
+	var origin := Vector2(board.cell_center(cell).x, board.climb_feet_y(cell) - SHOVELER_FEET_FROM_ORIGIN)
+	shoveler.mark_start(origin)
 	return shoveler
+
+func _place_shoveler() -> void:
+	var level := round.level_this_round()
+	if level == null:
+		return
+	spawn_shoveler(board.cell_on_floor(level.shoveler_floor, level.shoveler_column))
 
 func spawn_apple(cell: Vector2i, packed: PackedScene = ROTTEN, facing: Vector2i = Vector2i.ZERO) -> CrabbyApplePhysics2D:
 	var apple := packed.instantiate() as CrabbyApplePhysics2D
@@ -92,6 +128,7 @@ func spawn_apple(cell: Vector2i, packed: PackedScene = ROTTEN, facing: Vector2i 
 	add_child(apple)
 	place_apple(apple, cell)
 	apple.get_node("Sprite").play("default")
+	apple.tree_exited.connect(_on_apple_gone.bind(apple))
 	return apple
 
 func place_apple(apple: RigidBody2D, cell: Vector2i) -> void:
@@ -169,10 +206,48 @@ func knock_through(apple: CrabbyApplePhysics2D) -> void:
 	release_apple(apple)
 
 func on_shoveler_died() -> void:
-	_round_over = true
-	play_sound("clank")
+	round.on_shoveler_caught()
+
+func halt_apples() -> void:
 	for apple in live_apples():
 		apple.halt()
+
+func shoveler_dead() -> bool:
+	return shoveler != null and shoveler.is_dead()
+
+func round_over() -> bool:
+	return round.round_over
+
+func clear_actors() -> void:
+	for apple in live_apples():
+		apple.queue_free()
+	for cell in _cups.keys():
+		var cup: AnimatableBody2D = _cups[cell]
+		if cup != null:
+			cup.queue_free()
+	_cups.clear()
+	_hole_apples.clear()
+	_lifts.clear()
+	_stuck_left.clear()
+	_falling.clear()
+	_fall_spans.clear()
+
+func restore_opening() -> void:
+	board.restore_opening()
+
+func reset_shoveler() -> void:
+	_place_shoveler()
+	if shoveler != null:
+		shoveler.reset_round()
+
+func _check_level_clear() -> void:
+	round.check_level_clear()
+
+func _unhandled_input(event: InputEvent) -> void:
+	round.handle_input(event)
+
+func _on_apple_gone(_apple: CrabbyApplePhysics2D) -> void:
+	round.on_apple_gone()
 
 func _check_shoveler_apples() -> void:
 	if shoveler == null or shoveler.is_dead():
@@ -234,7 +309,7 @@ func splat_apple(apple: RigidBody2D) -> void:
 	_falling.erase(apple)
 	_clear_fall_span(apple)
 	apple.play_splat()
-	play_sound("splat")
+	round.on_apple_splatted(apple.splat_points())
 
 func _finish_knock_land(apple: CrabbyApplePhysics2D, land_cell: Vector2i) -> void:
 	_falling.erase(apple)
@@ -244,7 +319,7 @@ func _finish_knock_land(apple: CrabbyApplePhysics2D, land_cell: Vector2i) -> voi
 	var fallen: int = apple.smash_floor - board.floor_number(land_cell)
 	if fallen >= apple.floors_to_splat():
 		apple.play_splat()
-		play_sound("splat")
+		round.on_apple_splatted(apple.splat_points())
 		return
 	place_apple(apple, land_cell)
 	apple.begin_stun()
@@ -269,6 +344,7 @@ func _step_fall(apple: RigidBody2D) -> void:
 		var hole := _cell_for_apple(caught)
 		if hole.x >= 0:
 			knock_through(caught)
+			round.on_apple_chained()
 			_finish_knock_land(walker, hole)
 		return
 	if apple.linear_velocity.y > 8.0:
@@ -406,20 +482,4 @@ func play_scoop_sound(opening: bool, cell: Vector2i) -> void:
 		play_sound("smash")
 
 func play_sound(kind: String) -> void:
-	var node_name := ""
-	match kind:
-		"dig":
-			node_name = "DiggingSound"
-		"smash":
-			node_name = "SmashingSound"
-		"splat":
-			node_name = "SplatSound"
-		"ooph":
-			node_name = "OophSound"
-		"clank":
-			node_name = "ClankSound"
-		_:
-			return
-	var player := get_node_or_null(node_name) as AudioStreamPlayer
-	if player != null:
-		player.play()
+	sounds.play(kind)

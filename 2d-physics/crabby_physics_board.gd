@@ -28,9 +28,39 @@ const STAND_FEET_SLACK := 1.3
 @onready var tiles: TileMapLayer = $GameBoardTiles
 var _spans: Dictionary = {}
 var _held_holes: Dictionary = {}
+var _opening_tiles: PackedByteArray
 
 func _ready() -> void:
+	_opening_tiles = tiles.tile_map_data.duplicate()
 	_set_up_board_constraints()
+
+# Put every brick back the way the level found it.
+func restore_opening() -> void:
+	tiles.tile_map_data = _opening_tiles
+	_held_holes.clear()
+	for row in _spans.keys():
+		_rebuild_row(row)
+
+# Outer edges of the painted cells, in world pixels.
+func board_rect() -> Rect2:
+	var cells := used_cells()
+	var first := tiles.to_global(tiles.map_to_local(cells.position))
+	var origin := first - Vector2(TILE_SIZE, TILE_SIZE) * 0.5
+	return Rect2(origin, Vector2(cells.size) * Vector2(TILE_SIZE, TILE_SIZE))
+
+func spots_on_floor(number: int) -> Array[Vector2i]:
+	var bottom := _bottom_row()
+	var row := bottom - number
+	if row < tiles.get_used_rect().position.y or row > bottom:
+		var none: Array[Vector2i] = []
+		return none
+	var spots: Array[Vector2i] = []
+	var bounds := tiles.get_used_rect()
+	for x in range(bounds.position.x, bounds.position.x + bounds.size.x):
+		var cell := Vector2i(x, row)
+		if _is_walkable(_atlas(cell)):
+			spots.append(cell)
+	return spots
 
 func _set_up_board_constraints() -> void:
 	var rows: Dictionary = {}

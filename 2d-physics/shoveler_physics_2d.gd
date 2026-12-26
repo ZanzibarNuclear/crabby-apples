@@ -29,6 +29,7 @@ var _landing := false
 var _land_left := 0.0
 var _dead := false
 var _started := false
+var _start := Vector2.ZERO
 var _fall_hole := Vector2i(-1, -1)
 var _fall_span: StaticBody2D
 var _lining_up := false
@@ -43,6 +44,7 @@ func _ready() -> void:
 	add_to_group("shoveler")
 	if board == null and get_parent() != null:
 		board = get_parent().get("board")
+	_start = global_position
 	_match_shovel_loops()
 	face_front()
 
@@ -91,6 +93,26 @@ func face_front() -> void:
 
 func is_dead() -> bool:
 	return _dead
+
+func mark_start(origin: Vector2) -> void:
+	_start = origin
+	global_position = origin
+
+func reset_round() -> void:
+	_dead = false
+	_started = false
+	speed = 0.0
+	direction = Vector2i.LEFT
+	_scooping = false
+	_scoops_left = 0
+	_scoop_wait = 0.0
+	_scoop_cell = Vector2i(-1, -1)
+	_lining_up = false
+	_lineup_opening = false
+	_land_left = 0.0
+	_stop_climb()
+	face_front()
+	global_position = _start
 
 func die() -> void:
 	if _dead:
@@ -383,6 +405,8 @@ func _start_landing() -> void:
 	_restore_fall_span()
 	_hold_fall_frame(1)
 	var game := get_parent()
+	if game != null and game.has_method("round_over") and game.round_over():
+		return
 	if game != null and game.has_method("play_sound"):
 		game.play_sound("ooph")
 

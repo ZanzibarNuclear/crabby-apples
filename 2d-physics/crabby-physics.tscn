@@ -3,12 +3,9 @@
 [ext_resource type="PackedScene" uid="uid://cxqwlfsgajbo7" path="res://2d-physics/crabby_physics_board.tscn" id="1_2lsa8"]
 [ext_resource type="Script" uid="uid://deys2i0hup78c" path="res://2d-physics/crabby_physics.gd" id="1_phys"]
 [ext_resource type="Resource" uid="uid://dq37d64dhaam4" path="res://levels/levels.tres" id="2_levels"]
-[ext_resource type="AudioStream" path="res://art/sounds/dig.wav" id="3_dig"]
-[ext_resource type="AudioStream" path="res://art/sounds/splat.wav" id="4_splat"]
-[ext_resource type="AudioStream" path="res://art/sounds/smash.wav" id="5_smash"]
-[ext_resource type="AudioStream" path="res://art/sounds/ooph.wav" id="6_ooph"]
-[ext_resource type="AudioStream" path="res://art/sounds/clank.wav" id="7_clank"]
-[ext_resource type="AudioStream" path="res://art/sounds/Crabby_Apples_Theme_Song.mp3" id="8_theme"]
+[ext_resource type="PackedScene" uid="uid://we5utm2x27wl" path="res://shared/crabby_ui.tscn" id="3_ui"]
+[ext_resource type="Script" uid="uid://fh5jg303ausk" path="res://shared/crabby_camera.gd" id="4_camera"]
+[ext_resource type="PackedScene" path="res://shared/crabby_sounds.tscn" id="5_sounds"]
 
 [node name="CrabbyPhysics" type="Node2D" unique_id=1711817257]
 script = ExtResource("1_phys")
@@ -16,26 +13,11 @@ levels = ExtResource("2_levels")
 
 [node name="CrabbyPhysicsBoard" parent="." unique_id=1254179781 instance=ExtResource("1_2lsa8")]
 
-[node name="CrabbyCameraPhysics2D" type="Camera2D" parent="." unique_id=2009453301]
-offset = Vector2(160, 96)
-zoom = Vector2(2.5, 2.5)
+[node name="CrabbyUI" parent="." instance=ExtResource("3_ui")]
 
-[node name="ThemeSong" type="AudioStreamPlayer" parent="."]
-stream = ExtResource("8_theme")
-autoplay = true
-parameters/looping = true
+[node name="CrabbyCamera" type="Camera2D" parent="." node_paths=PackedStringArray("board", "play_area")]
+script = ExtResource("4_camera")
+board = NodePath("../CrabbyPhysicsBoard")
+play_area = NodePath("../CrabbyUI/Frame/PlayArea")
 
-[node name="DiggingSound" type="AudioStreamPlayer" parent="."]
-stream = ExtResource("3_dig")
-
-[node name="SmashingSound" type="AudioStreamPlayer" parent="."]
-stream = ExtResource("5_smash")
-
-[node name="SplatSound" type="AudioStreamPlayer" parent="."]
-stream = ExtResource("4_splat")
-
-[node name="OophSound" type="AudioStreamPlayer" parent="."]
-stream = ExtResource("6_ooph")
-
-[node name="ClankSound" type="AudioStreamPlayer" parent="."]
-stream = ExtResource("7_clank")
+[node name="CrabbySounds" parent="." instance=ExtResource("5_sounds")]
