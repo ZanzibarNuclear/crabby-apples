@@ -10,7 +10,6 @@ const FLOOR_SLACK := 1.0
 const DISMOUNT_PIXELS := 4.0
 const CLIMB_CENTER_SLACK := 4.0
 const LAND_TIME := 0.2
-const BUMP_COOLDOWN := 0.12
 const SIDEWAYS_SHIFT := 2.5
 const SCOOP_BEAT := 0.6
 const LINEUP_FRACTION := 1.0 / 3.0
@@ -28,7 +27,7 @@ var _climb_intent := Vector2i.ZERO
 var _falling := false
 var _landing := false
 var _land_left := 0.0
-var _bump_left := 0.0
+var _dead := false
 var _fall_hole := Vector2i(-1, -1)
 var _fall_span: StaticBody2D
 var _lining_up := false
@@ -79,30 +78,54 @@ func face_front() -> void:
 	_show_pose("face-front")
 	_use_front_shape()
 
-func bump_from_apple(apple: Node2D) -> void:
-	if _falling or _landing or _bump_left > 0.0:
+func is_dead() -> bool:
+	return _dead
+
+func die() -> void:
+	if _dead:
 		return
+	_dead = true
+	speed = 0.0
+	_climbing = false
+	_falling = false
+	_landing = false
 	_stop_shovel()
-	_bump_left = BUMP_COOLDOWN
-	_reverse_apple(apple)
-	if _climbing:
-		_climb_dir = -_climb_dir
+	_restore_fall_span()
+	_fall_hole = Vector2i(-1, -1)
+	velocity = Vector2.ZERO
+	$AnimatedSprite2D.flip_h = false
+	_show_pose("dead")
+	_use_front_shape()
+	var game := get_parent()
+	if game != null and game.has_method("on_shoveler_died"):
+		game.on_shoveler_died()
+
+func stop_at_apple() -> void:
+	if _dead or _falling or _landing:
 		return
-	if speed <= 0.0:
-		if apple.global_position.x < global_position.x:
-			go_right()
-		else:
-			go_left()
+	speed = 0.0
+	_climb_intent = Vector2i.ZERO
+	velocity = Vector2.ZERO
+
+func touching_apple(apple: Node2D) -> bool:
+	for index in get_slide_collision_count():
+		if get_slide_collision(index).get_collider() == apple:
+			return true
+	return false
+
+func handle_apple_contact(apple: Node2D) -> void:
+	if _dead or apple == null:
 		return
-	if direction == Vector2i.RIGHT:
-		go_left()
-	else:
-		go_right()
+	if apple is CrabbyApplePhysics2D and (apple as CrabbyApplePhysics2D).is_harmless():
+		stop_at_apple()
+		return
+	if apple is CrabbyApplePhysics2D:
+		(apple as CrabbyApplePhysics2D).eat_shoveler()
+	die()
 
 func _physics_process(delta: float) -> void:
-	if board == null:
+	if board == null or _dead:
 		return
-	_bump_left = maxf(_bump_left - delta, 0.0)
 	if _landing:
 		_tick_landing(delta)
 		return
@@ -128,6 +151,12 @@ func _tick_walk(delta: float) -> void:
 	if _climbing:
 		_tick_climb(delta)
 		return
+	if _in_hole_gap() and _hole_apple_here() != null:
+		speed = 0.0
+		velocity.x = 0.0
+		move_and_slide()
+		_check_apple_contacts()
+		return
 	if _should_fall():
 		_start_fall()
 		_tick_fall(delta)
@@ -143,8 +172,16 @@ func _tick_walk(delta: float) -> void:
 	if speed <= 0.0:
 		velocity.x = 0.0
 	_try_grab_ladder()
+	_check_apple_contacts()
 
 func _tick_climb(delta: float) -> void:
+	_check_apple_contacts()
+	if _dead:
+		return
+	if _holding_harmless_apple():
+		velocity = Vector2.ZERO
+		move_and_slide()
+		return
 	_read_climb_input()
 	if not _climbing:
 		return
@@ -177,6 +214,7 @@ func _tick_climb(delta: float) -> void:
 	velocity.y = float(_climb_dir.y) * SPEED
 	move_and_slide()
 	_handle_climb_contacts()
+	_check_apple_contacts()
 	if _dismount != Vector2i.ZERO and _reached_line(feet_position().y, board.floor_line_ahead(feet.y, _climb_dir, lines)):
 		_dismount_at()
 	elif _dismount == Vector2i.ZERO:
@@ -196,6 +234,11 @@ func _tick_fall(delta: float) -> void:
 		velocity.x = 0.0
 	velocity.y += get_gravity().y * delta
 	move_and_slide()
+	_check_apple_contacts()
+	if _dead:
+		return
+	if _land_on_hole_apple():
+		return
 	if is_on_floor() and velocity.y >= 0.0 and not _in_hole_gap():
 		_start_landing()
 
@@ -212,6 +255,8 @@ func _tick_landing(delta: float) -> void:
 func _read_walk_input() -> void:
 	var on_floor := is_on_floor() and not _should_fall()
 	if on_floor and Input.is_action_just_pressed("dig"):
+		if _hurry_stuck_apple():
+			return
 		if _begin_lineup(true):
 			return
 	elif on_floor and Input.is_action_just_pressed("smash"):
@@ -327,7 +372,9 @@ func _start_landing() -> void:
 	_hold_fall_frame(1)
 
 func _should_fall() -> bool:
-	return _in_hole_gap()
+	if not _in_hole_gap():
+		return false
+	return _hole_apple_here() == null
 
 func _in_hole_gap() -> bool:
 	var feet := feet_position()
@@ -367,7 +414,7 @@ func _handle_walk_contacts() -> void:
 		if collider == null:
 			continue
 		if collider.is_in_group("apple"):
-			bump_from_apple(collider)
+			handle_apple_contact(collider)
 			return
 		if _is_wall(collider) and speed > 0.0:
 			_stop_at_wall()
@@ -377,16 +424,103 @@ func _handle_climb_contacts() -> void:
 	for index in get_slide_collision_count():
 		var collider := get_slide_collision(index).get_collider()
 		if collider != null and collider.is_in_group("apple"):
-			bump_from_apple(collider)
+			handle_apple_contact(collider)
 			return
 
-func _reverse_apple(apple: Node2D) -> void:
-	if apple is not CrabbyApplePhysics2D:
+func _check_apple_contacts() -> void:
+	if _dead:
 		return
-	var walker := apple as CrabbyApplePhysics2D
-	if walker.climbing() or walker.caught or walker.falling or walker.splatted:
+	var game := get_parent()
+	if game == null or not game.has_method("live_apples"):
 		return
-	walker.direction.x = -walker.direction.x
+	var harmless: Node2D = null
+	for apple in game.live_apples():
+		if not touching_apple(apple) and not apple.touching_shoveler():
+			continue
+		if apple.is_harmless():
+			harmless = apple
+			continue
+		handle_apple_contact(apple)
+		return
+	if harmless != null:
+		handle_apple_contact(harmless)
+
+func _hole_apple_here() -> CrabbyApplePhysics2D:
+	var game := get_parent()
+	if game == null or not game.has_method("hole_apple_in"):
+		return null
+	var cell: Vector2i = board.feet_cell(feet_position())
+	var apple: CrabbyApplePhysics2D = game.hole_apple_in(cell)
+	if apple != null:
+		return apple
+	if _fall_hole.x >= 0:
+		return game.hole_apple_in(_fall_hole)
+	return null
+
+func _land_on_hole_apple() -> bool:
+	var apple := _hole_apple_underfoot()
+	if apple == null:
+		return false
+	if not apple.caught and not apple.is_harmless():
+		handle_apple_contact(apple)
+		return _dead
+	var game := get_parent()
+	if game != null and game.has_method("knock_through"):
+		game.knock_through(apple)
+	_start_landing()
+	return true
+
+func _hole_apple_underfoot() -> CrabbyApplePhysics2D:
+	var game := get_parent()
+	if game == null or not game.has_method("hole_apple_in"):
+		return null
+	for index in get_slide_collision_count():
+		var collider := get_slide_collision(index).get_collider()
+		if collider == null:
+			continue
+		if collider is CrabbyApplePhysics2D:
+			var apple := collider as CrabbyApplePhysics2D
+			if apple.caught or game.apple_is_escaping(apple):
+				return apple
+		if collider.is_in_group("hole_cup") and game.has_method("apple_for_cup"):
+			var held: CrabbyApplePhysics2D = game.apple_for_cup(collider)
+			if held != null:
+				return held
+	var feet := feet_position()
+	var cell: Vector2i = board.feet_cell(feet)
+	var bounds: Rect2i = board.used_cells()
+	var last_row := bounds.position.y + bounds.size.y
+	for row in range(maxi(cell.y - 1, bounds.position.y), last_row):
+		var spot := Vector2i(cell.x, row)
+		var apple: CrabbyApplePhysics2D = game.hole_apple_in(spot)
+		if apple == null:
+			continue
+		if not apple.caught and not game.apple_is_escaping(apple):
+			continue
+		var cup_y: float = board.cup_position(spot).y
+		if absf(feet.x - board.cell_center(spot).x) <= 12.0 and feet.y >= cup_y - 10.0:
+			return apple
+	return null
+
+func _holding_harmless_apple() -> bool:
+	var game := get_parent()
+	if game == null or not game.has_method("live_apples"):
+		return false
+	for apple in game.live_apples():
+		if apple.is_harmless() and (touching_apple(apple) or apple.touching_shoveler()):
+			return true
+	return false
+
+func _hurry_stuck_apple() -> bool:
+	if direction.y != 0:
+		return false
+	var game := get_parent()
+	if game == null or not game.has_method("hurry_apple"):
+		return false
+	var here: Vector2i = board.feet_cell(feet_position())
+	if game.hurry_apple(here):
+		return true
+	return game.hurry_apple(here + direction)
 
 func _stop_at_wall() -> void:
 	speed = 0.0
@@ -483,6 +617,9 @@ func _tick_lineup(delta: float) -> void:
 		_stop_shovel()
 		_show_carry()
 		return
+	_check_apple_contacts()
+	if _dead:
+		return
 	if _should_fall():
 		_stop_shovel()
 		_start_fall()
@@ -496,14 +633,16 @@ func _tick_lineup(delta: float) -> void:
 		move_and_slide()
 		_finish_lineup()
 		return
-	direction = Vector2i.RIGHT if dx > 0.0 else Vector2i.LEFT
+	# Step onto the stand point without turning away from the brick.
 	speed = SPEED
 	if not is_on_floor():
 		velocity.y += get_gravity().y * delta
 	else:
 		velocity.y = 0.0
-	velocity.x = float(direction.x) * _pace()
+	velocity.x = signf(dx) * SPEED
 	move_and_slide()
+	if _blocked_from_lineup():
+		_finish_lineup()
 
 func _pace() -> float:
 	if speed <= 0.0:
@@ -516,7 +655,7 @@ func _pace() -> float:
 
 func _finish_lineup() -> void:
 	_lining_up = false
-	var scoops: int = board.scoops_left(_scoop_cell, _lineup_opening)
+	var scoops: int = _scoop_count()
 	if scoops <= 0:
 		speed = 0.0
 		_show_carry()
@@ -539,6 +678,9 @@ func _tick_scoop(delta: float) -> void:
 	speed = 0.0
 	velocity = Vector2.ZERO
 	move_and_slide()
+	_check_apple_contacts()
+	if _dead:
+		return
 	_scoop_wait -= delta
 	if _scoop_wait > 0.0:
 		return
@@ -559,8 +701,26 @@ func _begin_swing() -> void:
 func _apply_scoop() -> void:
 	if _lineup_opening:
 		board.dig(_scoop_cell)
-	else:
-		board.fill(_scoop_cell)
+		return
+	var game := get_parent()
+	if game != null and game.has_method("escaping_apple_in") and game.escaping_apple_in(_scoop_cell) != null:
+		return
+	var stuck := _stuck_apple_in(_scoop_cell)
+	if stuck != null:
+		# Smash drives a stuck apple through. The hole stays open until it passes.
+		if _scoops_left <= 1 and game != null and game.has_method("knock_through"):
+			game.knock_through(stuck)
+		return
+	board.fill(_scoop_cell)
+
+func _blocked_from_lineup() -> bool:
+	if absf(_lineup_x - feet_position().x) <= LINEUP_SLACK:
+		return true
+	for index in get_slide_collision_count():
+		var collider := get_slide_collision(index).get_collider()
+		if collider != null and collider.is_in_group("apple"):
+			return absf(_lineup_x - feet_position().x) <= 8.0
+	return false
 
 func _stop_shovel() -> void:
 	_lining_up = false
@@ -568,7 +728,20 @@ func _stop_shovel() -> void:
 	_scoops_left = 0
 	_scoop_wait = 0.0
 
+func _scoop_count() -> int:
+	if not _lineup_opening and _stuck_apple_in(_scoop_cell) != null:
+		return 3
+	return board.scoops_left(_scoop_cell, _lineup_opening)
+
+func _stuck_apple_in(cell: Vector2i) -> CrabbyApplePhysics2D:
+	var game := get_parent()
+	if game == null or not game.has_method("stuck_apple_in"):
+		return null
+	return game.stuck_apple_in(cell)
+
 func _can_work(cell: Vector2i, opening: bool) -> bool:
+	if not opening and _stuck_apple_in(cell) != null:
+		return board.is_walkable(Vector2(_stand_x(cell), feet_position().y))
 	if board.scoops_left(cell, opening) <= 0:
 		return false
 	return board.is_walkable(Vector2(_stand_x(cell), feet_position().y))

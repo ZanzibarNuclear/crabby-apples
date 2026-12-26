@@ -21,6 +21,8 @@ var _hole_apples: Dictionary = {}
 var _lifts: Dictionary = {}
 var _stuck_left: Dictionary = {}
 var _falling: Dictionary = {}
+var _fall_spans: Dictionary = {}
+var _round_over := false
 
 func _ready() -> void:
 	_start_round()
@@ -57,6 +59,10 @@ func _scene_for(kind: AppleSpawn.Kind) -> PackedScene:
 			return ROTTEN
 
 func _physics_process(delta: float) -> void:
+	if shoveler != null and not shoveler.is_dead():
+		_check_shoveler_apples()
+	if _round_over:
+		return
 	for cell in _stuck_left.keys():
 		_stuck_left[cell] -= delta
 		if _stuck_left[cell] <= 0.0:
@@ -103,6 +109,72 @@ func _collision_bottom(apple: RigidBody2D) -> float:
 func hole_has_cup(cell: Vector2i) -> bool:
 	return _cups.has(cell)
 
+func live_apples() -> Array[CrabbyApplePhysics2D]:
+	var live: Array[CrabbyApplePhysics2D] = []
+	for child in get_children():
+		if child is CrabbyApplePhysics2D and is_instance_valid(child) and not child.is_queued_for_deletion():
+			live.append(child)
+	return live
+
+func stuck_apple_in(cell: Vector2i) -> CrabbyApplePhysics2D:
+	if _lifts.has(cell):
+		return null
+	return _hole_apples.get(cell) as CrabbyApplePhysics2D
+
+func escaping_apple_in(cell: Vector2i) -> CrabbyApplePhysics2D:
+	if not _lifts.has(cell):
+		return null
+	return _hole_apples.get(cell) as CrabbyApplePhysics2D
+
+func hole_apple_in(cell: Vector2i) -> CrabbyApplePhysics2D:
+	return _hole_apples.get(cell) as CrabbyApplePhysics2D
+
+func apple_for_cup(cup: Node) -> CrabbyApplePhysics2D:
+	for cell in _cups.keys():
+		if _cups[cell] == cup:
+			return hole_apple_in(cell)
+	return null
+
+func apple_is_escaping(apple: RigidBody2D) -> bool:
+	var cell := _cell_for_apple(apple)
+	return cell.x >= 0 and _lifts.has(cell)
+
+func hurry_apple(cell: Vector2i) -> bool:
+	if stuck_apple_in(cell) == null:
+		return false
+	lift_apple(cell)
+	return true
+
+func knock_through(apple: CrabbyApplePhysics2D) -> void:
+	var cell := _cell_for_apple(apple)
+	if cell.x < 0:
+		return
+	apple.dying = true
+	apple.smash_floor = board.floor_number(cell)
+	release_apple(apple)
+
+func on_shoveler_died() -> void:
+	_round_over = true
+	for apple in live_apples():
+		apple.halt()
+
+func _check_shoveler_apples() -> void:
+	if shoveler == null or shoveler.is_dead():
+		return
+	var harmless: CrabbyApplePhysics2D = null
+	for apple in live_apples():
+		if not apple.touching_shoveler() and not shoveler.touching_apple(apple):
+			continue
+		if apple.is_harmless():
+			harmless = apple
+			continue
+		shoveler.die()
+		apple.eat_shoveler()
+		on_shoveler_died()
+		return
+	if harmless != null:
+		shoveler.stop_at_apple()
+
 func release_apple(apple: RigidBody2D) -> void:
 	var cell := _cell_for_apple(apple)
 	if cell.x < 0:
@@ -116,16 +188,48 @@ func release_apple(apple: RigidBody2D) -> void:
 		_cups.erase(cell)
 		cup.queue_free()
 	_hole_apples.erase(cell)
+	if apple is CrabbyApplePhysics2D and (apple as CrabbyApplePhysics2D).climbing():
+		(apple as CrabbyApplePhysics2D).stop_climb()
 	apple.caught = false
 	apple.falling = true
 	apple.speed = 0.0
 	apple.linear_velocity.x = 0.0
 	apple.angular_velocity = 0.0
 	_falling[apple] = cell
+	_open_fall_span(apple, cell)
+
+func _open_fall_span(apple: RigidBody2D, cell: Vector2i) -> void:
+	_clear_fall_span(apple)
+	var span: StaticBody2D = board.floor_body(cell.y)
+	if span == null:
+		return
+	apple.add_collision_exception_with(span)
+	_fall_spans[apple] = span
+
+func _clear_fall_span(apple: RigidBody2D) -> void:
+	var span: StaticBody2D = _fall_spans.get(apple)
+	if span == null:
+		return
+	if is_instance_valid(apple):
+		apple.remove_collision_exception_with(span)
+	_fall_spans.erase(apple)
 
 func splat_apple(apple: RigidBody2D) -> void:
 	_falling.erase(apple)
+	_clear_fall_span(apple)
 	apple.play_splat()
+
+func _finish_knock_land(apple: CrabbyApplePhysics2D, land_cell: Vector2i) -> void:
+	_falling.erase(apple)
+	_clear_fall_span(apple)
+	apple.falling = false
+	apple.dying = false
+	var fallen: int = apple.smash_floor - board.floor_number(land_cell)
+	if fallen >= apple.floors_to_splat():
+		apple.play_splat()
+		return
+	place_apple(apple, land_cell)
+	apple.begin_stun()
 
 func _cell_for_apple(apple: RigidBody2D) -> Vector2i:
 	for cell in _hole_apples.keys():
@@ -137,8 +241,18 @@ func _step_fall(apple: RigidBody2D) -> void:
 	if not is_instance_valid(apple):
 		_falling.erase(apple)
 		return
+	var walker := apple as CrabbyApplePhysics2D
 	var from_cell: Vector2i = _falling[apple]
 	_restore_cleared_holes(apple, from_cell)
+	if apple.body_top() > _floor_bottom(from_cell):
+		_clear_fall_span(apple)
+	var caught := _stuck_apple_below(walker, from_cell)
+	if caught != null and _resting_on_apple(walker, caught):
+		var hole := _cell_for_apple(caught)
+		if hole.x >= 0:
+			knock_through(caught)
+			_finish_knock_land(walker, hole)
+		return
 	if apple.linear_velocity.y > 8.0:
 		return
 	var feet: Vector2 = apple.feet_position()
@@ -148,14 +262,35 @@ func _step_fall(apple: RigidBody2D) -> void:
 	var stand: Vector2 = board.stand_position(land_cell)
 	if feet.y < stand.y - 2.0:
 		return
-	splat_apple(apple)
+	_finish_knock_land(walker, land_cell)
+
+func _stuck_apple_below(apple: CrabbyApplePhysics2D, from_cell: Vector2i) -> CrabbyApplePhysics2D:
+	var bounds: Rect2i = board.used_cells()
+	var last_row := bounds.position.y + bounds.size.y
+	for row in range(from_cell.y + 1, last_row):
+		var other := stuck_apple_in(Vector2i(from_cell.x, row))
+		if other != null and other != apple:
+			return other
+	return null
+
+func _resting_on_apple(apple: CrabbyApplePhysics2D, other: CrabbyApplePhysics2D) -> bool:
+	if apple.linear_velocity.y > 8.0:
+		return false
+	var cell := _cell_for_apple(other)
+	var cup: AnimatableBody2D = _cups.get(cell)
+	for body in apple.get_colliding_bodies():
+		if body == other or body == cup:
+			return true
+	if absf(apple.global_position.x - other.global_position.x) > 16.0:
+		return false
+	return apple.feet_position().y >= other.body_top() - 2.0
 
 func _restore_cleared_holes(apple: RigidBody2D, from_cell: Vector2i) -> void:
 	var feet_cell: Vector2i = board.cell_at(apple.feet_position())
 	var last_row := maxi(from_cell.y, feet_cell.y)
 	for row in range(from_cell.y, last_row + 1):
 		var hole := Vector2i(from_cell.x, row)
-		if not board.is_hole(hole):
+		if not board.is_hole(hole) or _cups.has(hole):
 			continue
 		if apple.body_top() <= _floor_bottom(hole):
 			continue
@@ -173,6 +308,7 @@ func catch_apple(apple: RigidBody2D, cell: Vector2i) -> AnimatableBody2D:
 		return _cups[cell]
 	var cup := HOLE_CUP.instantiate() as AnimatableBody2D
 	cup.position = board.cup_position(cell)
+	cup.add_to_group("hole_cup")
 	add_child(cup)
 	_cups[cell] = cup
 	_hole_apples[cell] = apple

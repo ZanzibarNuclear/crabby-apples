@@ -9,6 +9,7 @@ const CENTER_PULL := 12.0
 const FLOOR_SLACK := 1.0
 const FILL_BEAT := 0.6
 const FILL_CENTER_SLACK := 2.0
+const STUN_TIME := 1.0
 
 var direction := Vector2i.RIGHT
 var speed := SPEED
@@ -16,7 +17,12 @@ var move: AppleMovePhysics2D = RandomMovePhysics2D.new()
 var board: Node2D
 var caught := false
 var falling := false
+var dying := false
+var stunned := false
 var splatted := false
+var halted := false
+var smash_floor := 0
+var _stun_left := 0.0
 var _climb_column := -1
 var _floor_row := -1
 var _hole := Vector2i(-1, -1)
@@ -28,6 +34,7 @@ var _fill_wait := 0.0
 var _fill_cell := Vector2i(-1, -1)
 var _fill_approach := false
 var _fill_dir := Vector2i.ZERO
+var _bounce_left := 0.0
 
 func _ready() -> void:
 	add_to_group("apple")
@@ -40,6 +47,9 @@ func begin() -> void:
 func resume_after_escape() -> void:
 	caught = false
 	falling = false
+	dying = false
+	stunned = false
+	halted = false
 	speed = SPEED
 	move.resume(self)
 	_hole = Vector2i(-1, -1)
@@ -57,6 +67,45 @@ func splat_points() -> int:
 
 func floors_to_splat() -> int:
 	return 1
+
+func is_harmless() -> bool:
+	if caught or falling or dying or stunned or splatted or halted:
+		return true
+	var game := get_parent()
+	if game != null and game.has_method("apple_is_escaping"):
+		return game.apple_is_escaping(self)
+	return false
+
+func touching_shoveler() -> bool:
+	for body in get_colliding_bodies():
+		if body != null and body.is_in_group("shoveler"):
+			return true
+	return false
+
+func halt() -> void:
+	halted = true
+	speed = 0.0
+	linear_velocity = Vector2.ZERO
+	angular_velocity = 0.0
+
+func eat_shoveler() -> void:
+	halt()
+	_sprite().rotation = -PI / 2.0
+
+func begin_stun() -> void:
+	stunned = true
+	dying = false
+	falling = false
+	caught = false
+	_stun_left = STUN_TIME
+	speed = 0.0
+	linear_velocity = Vector2.ZERO
+	angular_velocity = 0.0
+	if direction.y != 0:
+		stop_climb()
+		direction = Vector2i.LEFT if randi() % 2 == 0 else Vector2i.RIGHT
+	_sprite().rotation = 0.0
+	_sprite().play("default")
 
 func shoveler() -> ShovelerPhysics2D:
 	var game := get_parent()
@@ -92,17 +141,35 @@ func feet_cell() -> Vector2i:
 	return board.feet_cell(feet_position())
 
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
+	if splatted or stunned or halted:
+		state.linear_velocity = Vector2.ZERO
+		state.angular_velocity = 0.0
+		return
+	if caught or falling or dying:
+		var held := state.linear_velocity
+		held.x = 0.0
+		state.linear_velocity = held
+		return
 	if climbing():
 		_climb_forces(state)
+		if _bounce_apples(state):
+			_climb_forces(state)
 		return
 	if _filling:
 		var stopped := state.linear_velocity
 		stopped.x = 0.0
 		state.linear_velocity = stopped
 		return
+	if _bounce_apples(state):
+		var bounced := state.linear_velocity
+		bounced.x = float(direction.x) * speed
+		state.linear_velocity = bounced
+		return
 	for index in state.get_contact_count():
 		var collider := state.get_contact_collider_object(index)
 		if collider != null and collider.is_in_group("shoveler"):
+			continue
+		if collider != null and collider.is_in_group("apple"):
 			continue
 		var normal := state.get_contact_local_normal(index)
 		if normal.x * float(direction.x) < -0.7:
@@ -114,13 +181,18 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	state.linear_velocity = velocity
 
 func _physics_process(delta: float) -> void:
-	if caught or falling or splatted:
+	if _bounce_left > 0.0:
+		_bounce_left -= delta
+	if caught or falling or dying or splatted or halted:
 		return
 	if board == null:
 		var game := get_parent()
 		if game != null:
 			board = game.board
 	if board == null:
+		return
+	if stunned:
+		_tick_stun(delta)
 		return
 	if _filling:
 		_tick_fill(delta)
@@ -166,7 +238,10 @@ func body_top() -> float:
 func play_splat() -> void:
 	splatted = true
 	falling = false
+	dying = false
+	stunned = false
 	caught = false
+	halted = false
 	speed = 0.0
 	linear_velocity = Vector2.ZERO
 	angular_velocity = 0.0
@@ -181,6 +256,33 @@ func _on_splat_finished() -> void:
 
 func _sprite() -> AnimatedSprite2D:
 	return get_node("Sprite") as AnimatedSprite2D
+
+func _can_bounce() -> bool:
+	return not (caught or falling or dying or stunned or splatted or halted or _filling)
+
+func _bounce_apples(state: PhysicsDirectBodyState2D) -> bool:
+	if _bounce_left > 0.0 or not _can_bounce():
+		return false
+	for index in state.get_contact_count():
+		var other := state.get_contact_collider_object(index) as CrabbyApplePhysics2D
+		if other == null or other == self or not other._can_bounce():
+			continue
+		_reverse_from(other, state)
+		_bounce_left = 0.2
+		return true
+	return false
+
+func _reverse_from(other: CrabbyApplePhysics2D, state: PhysicsDirectBodyState2D) -> void:
+	if climbing() or other.climbing():
+		direction = Vector2i.DOWN if direction.y < 0 else Vector2i.UP
+		_held_floor = Vector2i(-1, -1)
+		var push_y := -2.0 if other.global_position.y >= global_position.y else 2.0
+		state.transform.origin.y += push_y
+		return
+	direction.x = -direction.x if direction.x != 0 else -1
+	_seen_x = global_position.x
+	var push_x := -2.0 if other.global_position.x >= global_position.x else 2.0
+	state.transform.origin.x += push_x
 
 func _climb_forces(state: PhysicsDirectBodyState2D) -> void:
 	var velocity := state.linear_velocity
@@ -330,6 +432,27 @@ func _tick_fill(delta: float) -> void:
 		_fill_wait = FILL_BEAT
 		return
 	_finish_fill()
+
+func _tick_stun(delta: float) -> void:
+	_stun_left -= delta
+	if _stun_left > 0.0:
+		return
+	stunned = false
+	speed = SPEED
+	var here: Vector2i = feet_cell()
+	var game := get_parent()
+	if board.is_hole(here):
+		if game != null and game.has_method("hole_has_cup") and game.hole_has_cup(here):
+			direction = -direction if direction.x != 0 else Vector2i.LEFT
+			return
+		if game != null and game.has_method("catch_apple"):
+			caught = true
+			game.catch_apple(self, here)
+		return
+	if board.is_partial_hole(here):
+		_fill_cell = here
+		_fill_dir = direction
+		_begin_fill()
 
 func _finish_fill() -> void:
 	_filling = false
