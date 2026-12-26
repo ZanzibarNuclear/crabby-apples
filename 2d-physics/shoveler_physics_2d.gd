@@ -4,6 +4,7 @@ extends CharacterBody2D
 # Standing pose. Both collision shapes share this bottom.
 const FEET_FROM_ORIGIN := 12.0
 const SPEED := 20.0
+const DIRT_WALK_SPEED := SPEED * 2.0 / 3.0
 const CENTER_PULL := 12.0
 const FLOOR_SLACK := 1.0
 const DISMOUNT_PIXELS := 4.0
@@ -11,6 +12,10 @@ const CLIMB_CENTER_SLACK := 4.0
 const LAND_TIME := 0.2
 const BUMP_COOLDOWN := 0.12
 const SIDEWAYS_SHIFT := 2.5
+const SCOOP_BEAT := 0.6
+const LINEUP_FRACTION := 1.0 / 3.0
+const LINEUP_INSET := 1.0
+const LINEUP_SLACK := 1.0
 
 var board: Node2D
 var direction := Vector2i.LEFT
@@ -26,11 +31,19 @@ var _land_left := 0.0
 var _bump_left := 0.0
 var _fall_hole := Vector2i(-1, -1)
 var _fall_span: StaticBody2D
+var _lining_up := false
+var _lineup_x := 0.0
+var _lineup_opening := false
+var _scooping := false
+var _scoops_left := 0
+var _scoop_wait := 0.0
+var _scoop_cell := Vector2i(-1, -1)
 
 func _ready() -> void:
 	add_to_group("shoveler")
 	if board == null and get_parent() != null:
 		board = get_parent().get("board")
+	_match_shovel_loops()
 	face_front()
 
 func feet_position() -> Vector2:
@@ -58,6 +71,7 @@ func face_front() -> void:
 	_climb_intent = Vector2i.ZERO
 	_falling = false
 	_landing = false
+	_stop_shovel()
 	_restore_fall_span()
 	_fall_hole = Vector2i(-1, -1)
 	velocity = Vector2.ZERO
@@ -68,6 +82,7 @@ func face_front() -> void:
 func bump_from_apple(apple: Node2D) -> void:
 	if _falling or _landing or _bump_left > 0.0:
 		return
+	_stop_shovel()
 	_bump_left = BUMP_COOLDOWN
 	_reverse_apple(apple)
 	if _climbing:
@@ -97,10 +112,18 @@ func _physics_process(delta: float) -> void:
 	if _falling:
 		_tick_fall(delta)
 		return
+	if _scooping:
+		_tick_scoop(delta)
+		return
+	if _lining_up:
+		_tick_lineup(delta)
+		return
 	_tick_walk(delta)
 
 func _tick_walk(delta: float) -> void:
 	_read_walk_input()
+	if _lining_up or _scooping:
+		return
 	_try_grab_ladder()
 	if _climbing:
 		_tick_climb(delta)
@@ -114,7 +137,7 @@ func _tick_walk(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	_steer_toward_ladder()
-	velocity.x = float(direction.x) * speed
+	velocity.x = float(direction.x) * _pace()
 	move_and_slide()
 	_handle_walk_contacts()
 	if speed <= 0.0:
@@ -188,6 +211,12 @@ func _tick_landing(delta: float) -> void:
 
 func _read_walk_input() -> void:
 	var on_floor := is_on_floor() and not _should_fall()
+	if on_floor and Input.is_action_just_pressed("dig"):
+		if _begin_lineup(true):
+			return
+	elif on_floor and Input.is_action_just_pressed("smash"):
+		if _begin_lineup(false):
+			return
 	if Input.is_action_just_pressed("ui_left"):
 		go_left()
 	elif Input.is_action_just_pressed("ui_right"):
@@ -410,3 +439,148 @@ func _use_sideways_shape() -> void:
 	$Sideways.position.x = SIDEWAYS_SHIFT if direction.x > 0 else -SIDEWAYS_SHIFT
 	$FacingFront.disabled = true
 	$Sideways.disabled = false
+
+func _match_shovel_loops() -> void:
+	var frames: SpriteFrames = $AnimatedSprite2D.sprite_frames
+	for anim_name in ["dig", "smash"]:
+		var units := 0.0
+		for i in frames.get_frame_count(anim_name):
+			units += frames.get_frame_duration(anim_name, i)
+		frames.set_animation_speed(anim_name, units / SCOOP_BEAT)
+
+func _begin_lineup(opening: bool) -> bool:
+	if direction.y != 0:
+		return false
+	var feet := feet_position()
+	var here: Vector2i = board.feet_cell(feet)
+	var target: Vector2i = here
+	var found: bool = _into_tile(feet.x, here) < board.tile_width() * LINEUP_FRACTION and _can_work(here, opening)
+	if not found:
+		target = here + direction
+		var bounds: Rect2i = board.used_cells()
+		while bounds.has_point(target):
+			if _can_work(target, opening):
+				found = true
+				break
+			target += direction
+	if not found:
+		return false
+	_lining_up = true
+	_lineup_x = _stand_x(target)
+	_lineup_opening = opening
+	_scoop_cell = target
+	speed = 0.0
+	_climb_intent = Vector2i.ZERO
+	$AnimatedSprite2D.flip_h = direction == Vector2i.RIGHT
+	_show_pose("carry")
+	_use_sideways_shape()
+	if absf(feet.x - _lineup_x) <= LINEUP_SLACK:
+		_finish_lineup()
+	return true
+
+func _tick_lineup(delta: float) -> void:
+	if Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_right"):
+		_stop_shovel()
+		_show_carry()
+		return
+	if _should_fall():
+		_stop_shovel()
+		_start_fall()
+		_tick_fall(delta)
+		return
+	_show_pose("carry")
+	_use_sideways_shape()
+	var dx: float = _lineup_x - feet_position().x
+	if absf(dx) <= LINEUP_SLACK:
+		velocity = Vector2.ZERO
+		move_and_slide()
+		_finish_lineup()
+		return
+	direction = Vector2i.RIGHT if dx > 0.0 else Vector2i.LEFT
+	speed = SPEED
+	if not is_on_floor():
+		velocity.y += get_gravity().y * delta
+	else:
+		velocity.y = 0.0
+	velocity.x = float(direction.x) * _pace()
+	move_and_slide()
+
+func _pace() -> float:
+	if speed <= 0.0:
+		return 0.0
+	var feet := feet_position()
+	var ahead := feet + Vector2(direction)
+	if board.is_partial_hole(board.feet_cell(feet)) or board.is_partial_hole(board.feet_cell(ahead)):
+		return DIRT_WALK_SPEED
+	return speed
+
+func _finish_lineup() -> void:
+	_lining_up = false
+	var scoops: int = board.scoops_left(_scoop_cell, _lineup_opening)
+	if scoops <= 0:
+		speed = 0.0
+		_show_carry()
+		return
+	_scooping = true
+	_scoops_left = scoops
+	_scoop_wait = SCOOP_BEAT
+	speed = 0.0
+	velocity = Vector2.ZERO
+	_begin_swing()
+
+func _tick_scoop(delta: float) -> void:
+	if Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_right"):
+		_stop_shovel()
+		if Input.is_action_just_pressed("ui_left"):
+			go_left()
+		else:
+			go_right()
+		return
+	speed = 0.0
+	velocity = Vector2.ZERO
+	move_and_slide()
+	_scoop_wait -= delta
+	if _scoop_wait > 0.0:
+		return
+	_apply_scoop()
+	_scoops_left -= 1
+	if _scoops_left > 0:
+		_scoop_wait = SCOOP_BEAT
+		_begin_swing()
+		return
+	_stop_shovel()
+	_show_carry()
+
+func _begin_swing() -> void:
+	$AnimatedSprite2D.flip_h = direction == Vector2i.RIGHT
+	_show_pose("dig" if _lineup_opening else "smash")
+	_use_sideways_shape()
+
+func _apply_scoop() -> void:
+	if _lineup_opening:
+		board.dig(_scoop_cell)
+	else:
+		board.fill(_scoop_cell)
+
+func _stop_shovel() -> void:
+	_lining_up = false
+	_scooping = false
+	_scoops_left = 0
+	_scoop_wait = 0.0
+
+func _can_work(cell: Vector2i, opening: bool) -> bool:
+	if board.scoops_left(cell, opening) <= 0:
+		return false
+	return board.is_walkable(Vector2(_stand_x(cell), feet_position().y))
+
+func _stand_x(cell: Vector2i) -> float:
+	var left: float = board.cell_x(cell) - board.tile_width() * 0.5
+	if direction == Vector2i.RIGHT:
+		return left - LINEUP_INSET
+	return left + board.tile_width() + LINEUP_INSET
+
+func _into_tile(feet_x: float, cell: Vector2i) -> float:
+	var left: float = board.cell_x(cell) - board.tile_width() * 0.5
+	if direction == Vector2i.RIGHT:
+		return feet_x - left
+	return left + board.tile_width() - feet_x

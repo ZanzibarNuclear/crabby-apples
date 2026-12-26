@@ -7,6 +7,8 @@ enum Point { NONE, LADDER, FLOOR, WALL }
 const SPEED := 20.0
 const CENTER_PULL := 12.0
 const FLOOR_SLACK := 1.0
+const FILL_BEAT := 0.6
+const FILL_CENTER_SLACK := 2.0
 
 var direction := Vector2i.RIGHT
 var speed := SPEED
@@ -21,6 +23,11 @@ var _hole := Vector2i(-1, -1)
 var _held_floor := Vector2i(-1, -1)
 var _seen_x := 0.0
 var _seen_ready := false
+var _filling := false
+var _fill_wait := 0.0
+var _fill_cell := Vector2i(-1, -1)
+var _fill_approach := false
+var _fill_dir := Vector2i.ZERO
 
 func _ready() -> void:
 	add_to_group("apple")
@@ -39,6 +46,9 @@ func resume_after_escape() -> void:
 	_floor_row = -1
 	_seen_x = feet_position().x
 	_seen_ready = true
+	_filling = false
+	_fill_approach = false
+	_fill_cell = Vector2i(-1, -1)
 	linear_velocity = Vector2.ZERO
 	angular_velocity = 0.0
 
@@ -85,6 +95,11 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	if climbing():
 		_climb_forces(state)
 		return
+	if _filling:
+		var stopped := state.linear_velocity
+		stopped.x = 0.0
+		state.linear_velocity = stopped
+		return
 	for index in state.get_contact_count():
 		var collider := state.get_contact_collider_object(index)
 		if collider != null and collider.is_in_group("shoveler"):
@@ -98,7 +113,7 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	velocity.x = float(direction.x) * speed
 	state.linear_velocity = velocity
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if caught or falling or splatted:
 		return
 	if board == null:
@@ -107,9 +122,14 @@ func _physics_process(_delta: float) -> void:
 			board = game.board
 	if board == null:
 		return
+	if _filling:
+		_tick_fill(delta)
+		return
 	move.tick(self)
 	if climbing():
 		_climb_choice()
+		return
+	if _try_partial():
 		return
 	_walk_choice()
 	if climbing():
@@ -262,6 +282,64 @@ func _set_floor_pass(pass_through: bool) -> void:
 			add_collision_exception_with(span)
 		else:
 			remove_collision_exception_with(span)
+
+func _try_partial() -> bool:
+	if not _fill_approach:
+		var found := _find_partial()
+		if found.x < 0:
+			return false
+		_fill_cell = found
+		_fill_approach = true
+		_fill_dir = direction
+	var target_x: float = board.cell_center(_fill_cell).x
+	if absf(global_position.x - target_x) <= FILL_CENTER_SLACK:
+		_begin_fill()
+		return true
+	direction = Vector2i.RIGHT if target_x > global_position.x else Vector2i.LEFT
+	speed = SPEED
+	_seen_x = feet_position().x
+	return true
+
+func _find_partial() -> Vector2i:
+	var here: Vector2i = feet_cell()
+	if board.is_partial_hole(here):
+		return here
+	var ahead := Vector2i(here.x + direction.x, here.y)
+	if not board.is_partial_hole(ahead):
+		return Vector2i(-1, -1)
+	if board.ladder_center_between(here.y, global_position.x, board.cell_center(ahead).x) != INF:
+		return Vector2i(-1, -1)
+	return ahead
+
+func _begin_fill() -> void:
+	_filling = true
+	_fill_approach = false
+	_fill_wait = FILL_BEAT
+	speed = 0.0
+	linear_velocity.x = 0.0
+
+func _tick_fill(delta: float) -> void:
+	if board.is_hole(_fill_cell) or not board.is_partial_hole(_fill_cell):
+		_finish_fill()
+		return
+	_fill_wait -= delta
+	if _fill_wait > 0.0:
+		return
+	board.fill(_fill_cell)
+	if board.is_partial_hole(_fill_cell):
+		_fill_wait = FILL_BEAT
+		return
+	_finish_fill()
+
+func _finish_fill() -> void:
+	_filling = false
+	_fill_approach = false
+	speed = SPEED
+	if _fill_dir != Vector2i.ZERO:
+		direction = _fill_dir
+	_fill_dir = Vector2i.ZERO
+	_seen_x = feet_position().x
+	_seen_ready = true
 
 func _try_hole() -> void:
 	var game := get_parent()

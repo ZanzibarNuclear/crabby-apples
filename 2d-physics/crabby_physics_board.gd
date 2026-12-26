@@ -165,8 +165,37 @@ const CUP_OFFSET := Vector2(0, 30)
 func cup_position(cell: Vector2i) -> Vector2:
 	return tiles.to_global(tiles.map_to_local(cell) + CUP_OFFSET)
 
+func used_cells() -> Rect2i:
+	return tiles.get_used_rect()
+
+func tile_width() -> float:
+	return TILE_SIZE
+
 func cell_at(world: Vector2) -> Vector2i:
 	return tiles.local_to_map(tiles.to_local(world))
+
+func target_cell(world_pos: Vector2, facing: Vector2i) -> Vector2i:
+	return cell_at(world_pos) + facing
+
+func is_partial_hole(cell: Vector2i) -> bool:
+	var atlas := _atlas(cell)
+	return atlas == ATLAS_PARTIAL_1 or atlas == ATLAS_PARTIAL_2
+
+# Scoops still needed to open this brick, or to fill it.
+# -1 means the picture is not one of the diggable stages.
+func scoops_left(cell: Vector2i, opening: bool) -> int:
+	var stage := _dig_stage(cell)
+	if stage < 0:
+		return -1
+	if opening:
+		return DIG_STAGES.size() - 1 - stage
+	return stage
+
+func is_walkable(feet_pos: Vector2) -> bool:
+	var cell := feet_cell(feet_pos)
+	if _is_walkable(_atlas(cell)):
+		return true
+	return is_hole(cell) and not hole_gap(feet_pos, cell)
 
 func feet_cell(feet: Vector2) -> Vector2i:
 	return cell_at(feet)
