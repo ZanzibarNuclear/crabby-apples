@@ -73,6 +73,8 @@ func floors_to_splat() -> int:
 func is_harmless() -> bool:
 	if caught or falling or dying or stunned or splatted or halted:
 		return true
+	if _dropping_into_hole():
+		return true
 	var game := get_parent()
 	if game != null and game.has_method("apple_is_escaping"):
 		return game.apple_is_escaping(self)
@@ -328,15 +330,31 @@ func _walk_choice() -> void:
 	if not _seen_ready:
 		_seen_x = feet.x
 		_seen_ready = true
+	else:
+		var row: int = board.feet_cell(feet).y
+		var center: float = board.ladder_center_between(row, _seen_x, feet.x)
+		_seen_x = feet.x
+		if center != INF:
+			var column := int(floor(center / 32.0))
+			var crossed: Vector2i = board.ladder_cell_near(Vector2(center, feet.y), column)
+			if crossed.x >= 0:
+				_choose(Point.LADDER, crossed)
+				return
+	_choose_if_facing_wall_ladder()
+
+func _choose_if_facing_wall_ladder() -> void:
+	if direction.x == 0:
 		return
-	var row: int = board.feet_cell(feet).y
-	var center: float = board.ladder_center_between(row, _seen_x, feet.x)
-	_seen_x = feet.x
-	if center == INF:
+	var feet := feet_position()
+	var cell: Vector2i = board.feet_cell(feet)
+	if not board.is_ladder_cell(cell):
 		return
-	var column := int(floor(center / 32.0))
-	var cell: Vector2i = board.ladder_cell_near(Vector2(center, feet.y), column)
-	if cell.x < 0:
+	if board.can_walk(Vector2i(cell.x + direction.x, cell.y)):
+		return
+	var center: float = board.cell_center(cell).x
+	if direction.x < 0 and feet.x > center:
+		return
+	if direction.x > 0 and feet.x < center:
 		return
 	_choose(Point.LADDER, cell)
 
@@ -352,7 +370,11 @@ func _options(point: Point, cell: Vector2i) -> Array[int]:
 	return _ladder_options(cell)
 
 func _ladder_options(cell: Vector2i) -> Array[int]:
-	var options: Array[int] = [Pick.STRAIGHT]
+	var options: Array[int] = []
+	if direction.x != 0 and not board.can_walk(Vector2i(cell.x + direction.x, cell.y)):
+		options.append(Pick.REVERSE)
+	else:
+		options.append(Pick.STRAIGHT)
 	var feet := feet_position()
 	if board.next_shaft_cell(feet, -1, cell.x).x >= 0:
 		options.append(Pick.UP)
@@ -486,10 +508,7 @@ func _try_hole() -> void:
 		return
 	if absf(global_position.x - board.cell_center(_hole).x) > 3.0:
 		return
-	# Walking feet already sit about 1 px below the stand line.
-	if feet_position().y <= board.stand_position(_hole).y + 6.0:
-		return
-	if linear_velocity.y < 20.0:
+	if not _dropping_into_hole():
 		return
 	if game.has_method("hole_taken") and game.hole_taken(_hole, self):
 		_reverse_walk()
@@ -536,3 +555,14 @@ func _remember_hole() -> void:
 	var cell := Vector2i(board.cell_at(global_position).x, _floor_row)
 	if board.is_hole(cell) and board.hole_gap(global_position, cell):
 		_hole = cell
+
+# Walking feet sit about 1 px below the stand line. A drop past that,
+# or a downward speed, means the apple has fallen into the hole.
+func _dropping_into_hole() -> bool:
+	if board == null or _hole.x < 0:
+		return false
+	if not board.hole_gap(global_position, _hole):
+		return false
+	if feet_position().y > board.stand_position(_hole).y + 2.0:
+		return true
+	return linear_velocity.y > 8.0
