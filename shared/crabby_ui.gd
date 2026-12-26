@@ -43,8 +43,6 @@ func _ready() -> void:
 	_controls.close_requested.connect(_on_help_closed)
 	_help_button.pressed.connect(show_help)
 	set_message(OPENING_MESSAGE)
-	# Help opens by itself only this once. Later games wait for ? or H.
-	show_help()
 
 func play_area() -> Control:
 	return $Frame/PlayArea

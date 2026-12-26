@@ -516,6 +516,10 @@ func _try_hole() -> void:
 	if game.hole_has_cup(_hole):
 		_reverse_walk()
 		return
+	# The cup sides sit below the floor. Catch only after the apple has
+	# dropped far enough to fall inside, or it stops on the cup rim.
+	if feet_position().y < board.cup_position(_hole).y - 10.0:
+		return
 	caught = true
 	game.catch_apple(self, _hole)
 
