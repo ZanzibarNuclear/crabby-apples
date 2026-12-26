@@ -10,6 +10,9 @@ const FLOOR_SLACK := 1.0
 const FILL_BEAT := 0.6
 const FILL_CENTER_SLACK := 2.0
 const STUN_TIME := 1.0
+# Temporary debug: an unstuck apple that stops moving is a bug.
+const DEBUG_STALL_FRAMES := 12
+const DEBUG_STALL_PIXELS := 0.5
 
 var direction := Vector2i.RIGHT
 var speed := SPEED
@@ -36,6 +39,9 @@ var _fill_cell := Vector2i(-1, -1)
 var _fill_approach := false
 var _fill_dir := Vector2i.ZERO
 var _bounce_left := 0.0
+var _debug_stall_frames := 0
+var _debug_stall_pos := Vector2.ZERO
+var _debug_stall_reported := false
 
 func _ready() -> void:
 	add_to_group("apple")
@@ -185,6 +191,7 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	state.linear_velocity = velocity
 
 func _physics_process(delta: float) -> void:
+	_debug_check_stall()
 	if _bounce_left > 0.0:
 		_bounce_left -= delta
 	if caught or falling or dying or splatted or halted or waiting:
@@ -527,6 +534,10 @@ func _turn_from_taken_hole() -> bool:
 	var game := get_parent()
 	if game == null or not game.has_method("hole_taken"):
 		return false
+	# Feet drop into the cell below as soon as the apple enters a hole.
+	# A taken hole on that lower floor is not a reason to turn away.
+	if linear_velocity.y > 8.0 or _dropping_into_hole():
+		return false
 	var here: Vector2i = feet_cell()
 	var hole := here
 	if not board.is_hole(hole):
@@ -570,3 +581,30 @@ func _dropping_into_hole() -> bool:
 	if feet_position().y > board.stand_position(_hole).y + 2.0:
 		return true
 	return linear_velocity.y > 8.0
+
+func _debug_should_be_moving() -> bool:
+	if caught or waiting or halted or stunned or splatted or dying or _filling:
+		return false
+	return true
+
+func _debug_check_stall() -> void:
+	if not _debug_should_be_moving():
+		_debug_stall_frames = 0
+		_debug_stall_reported = false
+		_debug_stall_pos = global_position
+		return
+	if global_position.distance_to(_debug_stall_pos) > DEBUG_STALL_PIXELS:
+		_debug_stall_pos = global_position
+		_debug_stall_frames = 0
+		_debug_stall_reported = false
+		return
+	_debug_stall_frames += 1
+	if _debug_stall_frames < DEBUG_STALL_FRAMES or _debug_stall_reported:
+		return
+	_debug_stall_reported = true
+	var cell := Vector2i(-1, -1)
+	if board != null:
+		cell = feet_cell()
+	push_error("Unstuck apple is not moving at %s cell=%s dir=%s speed=%s vel=%s falling=%s climbing=%s fill_approach=%s" % [
+		global_position, cell, direction, speed, linear_velocity, falling, climbing(), _fill_approach
+	])
