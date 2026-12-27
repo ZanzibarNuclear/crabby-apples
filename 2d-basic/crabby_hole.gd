@@ -71,6 +71,7 @@ func begin_fill(apple: CrabbyBasic2D) -> void:
 	m.fill_wait = CrabbyBasic2D.FILL_BEAT
 	apple.global_position.x = float(apple.board.cell_x(m.hole))
 	m.floor = apple.board.floor_number(m.hole)
+	PlayLog.apple_event("fill_start", apple, {"cell": m.hole})
 
 func begin_fall(apple: CrabbyBasic2D) -> void:
 	var m := apple.motion
@@ -80,6 +81,7 @@ func begin_fall(apple: CrabbyBasic2D) -> void:
 	apple.global_position.x = m.fall_x
 	m.stuck_y = apple.board.floor_line(m.hole) + CrabbyBasic2D.STUCK_BELOW
 	m.floor = apple.board.floor_number(m.hole)
+	PlayLog.apple_event("hole_enter", apple, {"cell": m.hole})
 	if apple.global_position.y >= m.stuck_y:
 		_stick(apple)
 
@@ -99,6 +101,7 @@ func smash_through(apple: CrabbyBasic2D) -> void:
 	m.fall_x = apple.global_position.x
 	m.smash_floor = apple.board.floor_number(m.hole)
 	apple.set_stuck_hitbox(true)
+	PlayLog.apple_event("knock_through", apple, {"cell": m.hole, "smash_floor": m.smash_floor})
 
 func _ladder_between(apple: CrabbyBasic2D, cell: Vector2i, hole: Vector2i) -> bool:
 	if apple.board.shaft_lines(cell).is_empty():
@@ -142,6 +145,7 @@ func _stick(apple: CrabbyBasic2D) -> void:
 	m.stuck = true
 	m.wriggle_left = apple.wriggle_time
 	apple.set_stuck_hitbox(true)
+	PlayLog.apple_event("catch", apple, {"cell": m.hole})
 
 func _tick_stuck(apple: CrabbyBasic2D, delta: float) -> void:
 	apple.motion.wriggle_left -= delta
@@ -175,6 +179,7 @@ func _climb_out(apple: CrabbyBasic2D, delta: float) -> void:
 	apple.set_stuck_hitbox(false)
 	m.floor = apple.board.floor_number(m.hole)
 	apple.direction = Vector2i.LEFT if randi() % 2 == 0 else Vector2i.RIGHT
+	PlayLog.apple_event("climb_out", apple, {"cell": m.hole})
 
 func _death_drop(apple: CrabbyBasic2D, delta: float) -> void:
 	var m := apple.motion
@@ -193,11 +198,13 @@ func _death_drop(apple: CrabbyBasic2D, delta: float) -> void:
 	if caught != null and is_equal_approx(land_y, caught.hole_floor_y()):
 		caught.smash_through()
 		apple.board.close_hole(caught.hole_cell())
+		PlayLog.apple_event("chain", apple, {"onto": PlayLog.apple_fields(caught).get("apple", ""), "cell": caught.hole_cell()})
 		apple.chained.emit()
 	_land_knock_through(apple)
 
 func _land_knock_through(apple: CrabbyBasic2D) -> void:
 	var fallen := _knock_floors(apple)
+	PlayLog.apple_event("knock_land", apple, {"fallen": fallen})
 	if fallen >= apple.floors_to_splat():
 		_splat(apple)
 		return
@@ -221,6 +228,7 @@ func _begin_stun(apple: CrabbyBasic2D) -> void:
 	m.floor = apple.board.floor_number(apple.board.feet_cell(apple.get_feet_position()))
 	if apple.direction.y != 0:
 		apple.direction = Vector2i.LEFT if randi() % 2 == 0 else Vector2i.RIGHT
+	PlayLog.apple_event("stun", apple)
 
 func _tick_stun(apple: CrabbyBasic2D, delta: float) -> void:
 	var m := apple.motion
@@ -228,6 +236,7 @@ func _tick_stun(apple: CrabbyBasic2D, delta: float) -> void:
 	if m.stun_left > 0.0:
 		return
 	m.stunned = false
+	PlayLog.apple_event("stun_end", apple)
 	var here := apple.cell_here()
 	if apple.board.is_hole(here):
 		m.hole = here
@@ -244,6 +253,7 @@ func _fill_passed_holes(apple: CrabbyBasic2D) -> void:
 		var hole := Vector2i(m.hole.x, y)
 		if apple.board.is_hole(hole) and apple.global_position.y >= apple.board.floor_line(hole) + CrabbyBasic2D.STUCK_BELOW:
 			apple.board.close_hole(hole)
+			PlayLog.board_event("hole_restore", apple.board, hole)
 
 func _stuck_apple_below(apple: CrabbyBasic2D) -> CrabbyBasic2D:
 	var m := apple.motion

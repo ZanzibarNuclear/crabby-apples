@@ -82,6 +82,7 @@ func handle_input(event: InputEvent) -> void:
 
 func on_shoveler_caught() -> void:
 	round_over = true
+	PlayLog.round_event("death", host)
 	_play("clank")
 	host.halt_apples()
 	# Keep the reserve count until the next round is set up. The Shoveler
@@ -114,6 +115,7 @@ func check_level_clear() -> void:
 	_savoring = true
 	_savor_id += 1
 	var savor_id := _savor_id
+	PlayLog.round_event("level_clear", host)
 	_add_score(CLEAR_POINTS)
 	lives = mini(MAX_LIVES, lives + 1)
 	ui.set_lives(lives)
@@ -198,6 +200,7 @@ func _reset_round(full_restart: bool) -> void:
 	ui.set_lives(lives)
 	ui.show_opening()
 	host.spawn_round()
+	PlayLog.round_event("round_start", host, {"restart": full_restart})
 	_restarting = false
 	refresh_pause()
 
@@ -209,6 +212,7 @@ func _begin_round(number: int) -> void:
 	ui.set_level(level_number)
 	ui.show_opening()
 	host.spawn_round()
+	PlayLog.round_event("round_start", host)
 
 func _offer_random() -> void:
 	_offering_random = true

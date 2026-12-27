@@ -77,6 +77,7 @@ func _ready() -> void:
 # Put every brick back the way the level found it.
 func restore_opening() -> void:
 	tiles.tile_map_data = _opening_tiles
+	PlayLog.event("board_reset", {"variant": "basic"})
 
 # Feet rest on the bottom edge of a floor cell. A point exactly on that edge
 # belongs to the cell below, so look a few pixels up.
@@ -171,6 +172,7 @@ func dig_step(cell: Vector2i) -> bool:
 	if is_ground_floor(cell) or stage == -1 or stage >= FLOOR_STAGES.size() - 1:
 		return false
 	tiles.set_cell(cell, tiles.get_cell_source_id(cell), FLOOR_STAGES[stage + 1])
+	PlayLog.board_event("dig", self, cell)
 	return true
 
 func fill_step(cell: Vector2i) -> bool:
@@ -178,6 +180,7 @@ func fill_step(cell: Vector2i) -> bool:
 	if is_ground_floor(cell) or stage <= 0:
 		return false
 	tiles.set_cell(cell, tiles.get_cell_source_id(cell), FLOOR_STAGES[stage - 1])
+	PlayLog.board_event("fill", self, cell)
 	return true
 
 # Pack this brick all the way back to floor.
