@@ -1,11 +1,9 @@
 class_name CrabbySpawnBasic2D
 extends RefCounted
 
-const ROTTEN_SCENE := preload("res://2d-basic/rotten_crabby.tscn")
-const GOLDEN_SCENE := preload("res://2d-basic/golden_crabby.tscn")
-const GREEN_SCENE := preload("res://2d-basic/green_crabby.tscn")
-
 # Places the round's apples and rolls a random layout.
+# Load the apple scenes at spawn time. Preloading them here cycles back
+# through crabby.tscn while that scene is still loading.
 
 func spawn(game: CrabbyApplesBasic2D) -> void:
 	var level := level_this_round(game)
@@ -80,8 +78,8 @@ func _misses_everyone(game: CrabbyApplesBasic2D, apple: Area2D, feet: Vector2, b
 func _scene_for(kind: AppleSpawn.Kind) -> PackedScene:
 	match kind:
 		AppleSpawn.Kind.GOLDEN:
-			return GOLDEN_SCENE
+			return load("res://2d-basic/golden_crabby.tscn") as PackedScene
 		AppleSpawn.Kind.GREEN:
-			return GREEN_SCENE
+			return load("res://2d-basic/green_crabby.tscn") as PackedScene
 		_:
-			return ROTTEN_SCENE
+			return load("res://2d-basic/rotten_crabby.tscn") as PackedScene
