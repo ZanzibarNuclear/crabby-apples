@@ -89,7 +89,9 @@ func floors_to_splat() -> int:
 func is_harmless() -> bool:
 	if caught or falling or dying or stunned or splatted or halted:
 		return true
-	if _dropping_into_hole():
+	# Contact is checked from the previous physics step, before this apple
+	# records the drop. Feet in the hole gap mean the apple is falling in.
+	if _over_hole_gap() or _dropping_into_hole():
 		return true
 	var game := get_parent()
 	if game != null and game.has_method("apple_is_escaping"):
@@ -580,6 +582,21 @@ func _remember_hole() -> void:
 	var cell := Vector2i(board.cell_at(global_position).x, _floor_row)
 	if board.is_hole(cell) and board.hole_gap(global_position, cell):
 		_hole = cell
+
+func _over_hole_gap() -> bool:
+	if board == null:
+		var game := get_parent()
+		if game != null:
+			board = game.board
+	if board == null:
+		return false
+	var feet := feet_position()
+	var cell: Vector2i = board.feet_cell(feet)
+	if board.is_hole(cell) and board.hole_gap(feet, cell):
+		return true
+	if _hole.x >= 0 and board.is_hole(_hole) and board.hole_gap(feet, _hole):
+		return true
+	return false
 
 # Walking feet sit about 1 px below the stand line. A drop past that,
 # or a downward speed, means the apple has fallen into the hole.
