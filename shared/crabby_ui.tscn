@@ -178,7 +178,7 @@ anchors_preset = 11
 anchor_left = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -320.0
+offset_left = -400.0
 offset_right = -12.0
 grow_horizontal = 0
 grow_vertical = 2
@@ -207,6 +207,26 @@ texture_filter = 1
 texture = ExtResource("8_face")
 expand_mode = 1
 stretch_mode = 5
+
+[node name="Spare3" type="TextureRect" parent="Frame/TopBar/Stats/Lives" unique_id=387599216]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+size_flags_vertical = 4
+texture_filter = 1
+texture = ExtResource("8_face")
+expand_mode = 1
+stretch_mode = 5
+visible = false
+
+[node name="Spare4" type="TextureRect" parent="Frame/TopBar/Stats/Lives" unique_id=387599217]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+size_flags_vertical = 4
+texture_filter = 1
+texture = ExtResource("8_face")
+expand_mode = 1
+stretch_mode = 5
+visible = false
 
 [node name="Level" type="Label" parent="Frame/TopBar/Stats" unique_id=1043743976]
 layout_mode = 2
@@ -396,5 +416,16 @@ borderless = true
 theme = SubResource("Theme_confirm")
 ok_button_text = "Yes"
 dialog_text = "Quit the game?"
+dialog_autowrap = true
+cancel_button_text = "No"
+
+[node name="GameOver" type="ConfirmationDialog" parent="." unique_id=1736451073]
+process_mode = 3
+title = "Game Over"
+borderless = true
+theme = SubResource("Theme_confirm")
+ok_button_text = "Yes"
+dialog_text = "Game Over
+Play again?"
 dialog_autowrap = true
 cancel_button_text = "No"

@@ -8,6 +8,7 @@ const CHAIN_POINTS := 5
 const CLEAR_POINTS := 20
 const CLEAR_PAUSE := 5.0
 const START_LIVES := 3
+const MAX_LIVES := 5
 
 var host: Node
 var ui: CrabbyUI
@@ -32,6 +33,8 @@ func setup(game: Node, frame: CrabbyUI) -> void:
 	ui.random_canceled.connect(_on_random_canceled)
 	ui.quit_confirmed.connect(_on_quit_confirmed)
 	ui.quit_canceled.connect(_on_quit_canceled)
+	ui.game_over_confirmed.connect(_on_game_over_confirmed)
+	ui.game_over_canceled.connect(_on_game_over_canceled)
 	ui.help_changed.connect(refresh_pause)
 	ui.set_level(level_number)
 	ui.set_score(score)
@@ -63,6 +66,7 @@ func refresh_pause() -> void:
 		or ui.is_asking_restart()
 		or ui.is_asking_random()
 		or ui.is_asking_quit()
+		or ui.is_asking_game_over()
 		or ui.is_help_visible()
 	)
 
@@ -78,14 +82,16 @@ func handle_input(event: InputEvent) -> void:
 
 func on_shoveler_caught() -> void:
 	round_over = true
-	lives = maxi(lives - 1, 0)
-	ui.set_lives(lives)
 	_play("clank")
 	host.halt_apples()
-	if lives > 0:
+	# Keep the reserve count until the next round is set up. The Shoveler
+	# on the board is the life that was just lost.
+	if lives > 1:
 		ui.show_retry()
-	else:
-		ui.show_outcome(false)
+		return
+	ui.show_game_over()
+	ui.ask_game_over()
+	refresh_pause()
 
 func on_apple_splatted(points: int) -> void:
 	_add_score(points)
@@ -109,7 +115,7 @@ func check_level_clear() -> void:
 	_savor_id += 1
 	var savor_id := _savor_id
 	_add_score(CLEAR_POINTS)
-	lives = mini(START_LIVES, lives + 1)
+	lives = mini(MAX_LIVES, lives + 1)
 	ui.set_lives(lives)
 	_play("tada")
 	ui.show_clear()
@@ -134,7 +140,7 @@ func check_level_clear() -> void:
 	_win()
 
 func _on_quit_pressed() -> void:
-	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit():
+	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit() or ui.is_asking_game_over():
 		return
 	ui.ask_quit()
 	refresh_pause()
@@ -146,10 +152,10 @@ func _on_quit_canceled() -> void:
 	refresh_pause()
 
 func _on_replay_pressed() -> void:
-	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit():
+	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit() or ui.is_asking_game_over():
 		return
 	if round_over:
-		if host.shoveler_dead() and lives > 0:
+		if host.shoveler_dead() and lives > 1:
 			_reset_round(false)
 		else:
 			_reset_round(true)
@@ -170,6 +176,7 @@ func _reset_round(full_restart: bool) -> void:
 	_savoring = false
 	_savor_id += 1
 	ui.hide_help()
+	ui.hide_game_over()
 	refresh_pause()
 	host.clear_actors()
 	await host.get_tree().process_frame
@@ -179,6 +186,8 @@ func _reset_round(full_restart: bool) -> void:
 		level_number = 1
 		random_run = false
 		rolled = null
+	elif host.shoveler_dead():
+		lives = maxi(lives - 1, 1)
 	round_over = false
 	_offering_random = false
 	host.set("level_number", level_number)
@@ -217,6 +226,12 @@ func _on_random_canceled() -> void:
 	_offering_random = false
 	refresh_pause()
 	_win()
+
+func _on_game_over_confirmed() -> void:
+	_reset_round(true)
+
+func _on_game_over_canceled() -> void:
+	refresh_pause()
 
 func _win() -> void:
 	round_over = true
