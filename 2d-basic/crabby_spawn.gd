@@ -1,11 +1,9 @@
 class_name CrabbySpawnBasic2D
 extends RefCounted
 
-const ROTTEN_SCENE := preload("res://2d-basic/rotten_crabby.tscn")
-const GOLDEN_SCENE := preload("res://2d-basic/golden_crabby.tscn")
-const GREEN_SCENE := preload("res://2d-basic/green_crabby.tscn")
-
 # Places the round's apples and rolls a random layout.
+# Load the apple scenes at spawn time. Preloading them here cycles back
+# through crabby.tscn while that scene is still loading.
 
 func spawn(game: CrabbyApplesBasic2D) -> void:
 	var level := level_this_round(game)
@@ -17,9 +15,9 @@ func spawn(game: CrabbyApplesBasic2D) -> void:
 			continue
 		_place_apple(game, apple_spawn, blocked)
 
-func roll_random(game: CrabbyApplesBasic2D) -> LevelDefinitionBasic2D:
+func roll_random(game: CrabbyApplesBasic2D) -> LevelDefinition:
 	var template := game.levels.random_level
-	var rolled := LevelDefinitionBasic2D.new()
+	var rolled := LevelDefinition.new()
 	game.board.restore_opening()
 	var open: Array[Vector2i] = []
 	var height: int = game.board.used_cells().size.y
@@ -35,28 +33,21 @@ func roll_random(game: CrabbyApplesBasic2D) -> LevelDefinitionBasic2D:
 	var room: int = mini(template.max_apples, open.size())
 	var least: int = mini(template.min_apples, room)
 	var count := 0 if room <= 0 else randi_range(least, room)
-	var apples: Array[AppleSpawnBasic2D] = []
+	var apples: Array[AppleSpawn] = []
 	for index in count:
 		var spot: Vector2i = open[index]
-		var spawn_apple := AppleSpawnBasic2D.new()
+		var spawn_apple := AppleSpawn.new()
 		spawn_apple.floor_number = spot.y
 		spawn_apple.column = spot.x
-		spawn_apple.facing = AppleSpawnBasic2D.Facing.RIGHT if randi() % 2 == 0 else AppleSpawnBasic2D.Facing.LEFT
+		spawn_apple.facing = AppleSpawn.Facing.RIGHT if randi() % 2 == 0 else AppleSpawn.Facing.LEFT
 		apples.append(spawn_apple)
 	rolled.apples = apples
 	return rolled
 
-func level_this_round(game: CrabbyApplesBasic2D) -> LevelDefinitionBasic2D:
-	if game.uses_random_layout():
-		return game.rolled_layout()
-	if game.levels == null:
-		return null
-	var index := game.level_number - 1
-	if index < 0 or index >= game.levels.rounds.size():
-		return null
-	return game.levels.rounds[index]
+func level_this_round(game: CrabbyApplesBasic2D) -> LevelDefinition:
+	return game.round.level_this_round()
 
-func _place_apple(game: CrabbyApplesBasic2D, apple_spawn: AppleSpawnBasic2D, blocked: Array[Node2D]) -> void:
+func _place_apple(game: CrabbyApplesBasic2D, apple_spawn: AppleSpawn, blocked: Array[Node2D]) -> void:
 	var apple := _scene_for(apple_spawn.kind).instantiate() as CrabbyBasic2D
 	var feet: Vector2 = game.board.feet_at(apple_spawn.floor_number, apple_spawn.column)
 	if feet == Vector2.INF:
@@ -84,11 +75,11 @@ func _misses_everyone(game: CrabbyApplesBasic2D, apple: Area2D, feet: Vector2, b
 			return false
 	return true
 
-func _scene_for(kind: AppleSpawnBasic2D.Kind) -> PackedScene:
+func _scene_for(kind: AppleSpawn.Kind) -> PackedScene:
 	match kind:
-		AppleSpawnBasic2D.Kind.GOLDEN:
-			return GOLDEN_SCENE
-		AppleSpawnBasic2D.Kind.GREEN:
-			return GREEN_SCENE
+		AppleSpawn.Kind.GOLDEN:
+			return load("res://2d-basic/golden_crabby.tscn") as PackedScene
+		AppleSpawn.Kind.GREEN:
+			return load("res://2d-basic/green_crabby.tscn") as PackedScene
 		_:
-			return ROTTEN_SCENE
+			return load("res://2d-basic/rotten_crabby.tscn") as PackedScene

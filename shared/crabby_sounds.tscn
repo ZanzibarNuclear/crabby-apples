@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://cxsjckdbdj5nw" path="res://shared/crabby_sounds.gd" id="1_sounds"]
+[ext_resource type="AudioStream" uid="uid://cosxjkuyqy7xk" path="res://art/sounds/dig.wav" id="2_dig"]
+[ext_resource type="AudioStream" uid="uid://dcne6et4iierd" path="res://art/sounds/splat.wav" id="3_splat"]
+[ext_resource type="AudioStream" uid="uid://bjwf0y3o4gv5c" path="res://art/sounds/smash.wav" id="4_smash"]
+[ext_resource type="AudioStream" uid="uid://ch41cvl5t7nut" path="res://art/sounds/ooph.wav" id="5_ooph"]
+[ext_resource type="AudioStream" uid="uid://bdorn3q4ekhdc" path="res://art/sounds/clank.wav" id="6_clank"]
+[ext_resource type="AudioStream" uid="uid://h6elh4ryl2d4" path="res://art/sounds/tada.wav" id="7_tada"]
+[ext_resource type="AudioStream" uid="uid://dg0eu2mxxe07p" path="res://art/sounds/Crabby_Apples_Theme_Song.mp3" id="8_theme"]
+
+[node name="CrabbySounds" type="Node"]
+script = ExtResource("1_sounds")
+
+[node name="ThemeSong" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("8_theme")
+autoplay = true
+parameters/looping = true
+
+[node name="DiggingSound" type="AudioStreamPlayer" parent="."]
+process_mode = 3
+stream = ExtResource("2_dig")
+
+[node name="SmashingSound" type="AudioStreamPlayer" parent="."]
+process_mode = 3
+stream = ExtResource("4_smash")
+
+[node name="SplatSound" type="AudioStreamPlayer" parent="."]
+process_mode = 3
+stream = ExtResource("3_splat")
+
+[node name="OophSound" type="AudioStreamPlayer" parent="."]
+process_mode = 3
+stream = ExtResource("5_ooph")
+
+[node name="ClankSound" type="AudioStreamPlayer" parent="."]
+process_mode = 3
+stream = ExtResource("6_clank")
+
+[node name="TadaSound" type="AudioStreamPlayer" parent="."]
+process_mode = 3
+stream = ExtResource("7_tada")
