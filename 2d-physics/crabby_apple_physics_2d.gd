@@ -292,7 +292,7 @@ func _bounce_apples(state: PhysicsDirectBodyState2D) -> bool:
 	return false
 
 func _reverse_from(other: CrabbyApplePhysics2D, state: PhysicsDirectBodyState2D) -> void:
-	if climbing() or other.climbing():
+	if climbing():
 		direction = Vector2i.DOWN if direction.y < 0 else Vector2i.UP
 		_held_floor = Vector2i(-1, -1)
 		var push_y := -2.0 if other.global_position.y >= global_position.y else 2.0
