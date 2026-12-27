@@ -102,6 +102,16 @@ func stand_on(floor_line: Vector2) -> void:
 func begin() -> void:
 	_marching = true
 
+# Test hook. Gameplay never calls this. The apple walks and climbs toward
+# cell, using SeekMoveBasic2D. A hole is a legal target.
+func steer_to(cell: Vector2i) -> void:
+	var seek := move as SeekMoveBasic2D
+	if seek == null:
+		seek = SeekMoveBasic2D.new()
+		move = seek
+	seek.go_to(cell)
+	seek.tick(self)
+
 func halt() -> void:
 	_marching = false
 

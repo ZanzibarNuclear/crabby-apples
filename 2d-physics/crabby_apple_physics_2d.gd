@@ -51,6 +51,16 @@ func _ready() -> void:
 func begin() -> void:
 	waiting = false
 
+# Test hook. Gameplay never calls this. The apple walks and climbs toward
+# cell, using SeekMovePhysics2D. A hole is a legal target.
+func steer_to(cell: Vector2i) -> void:
+	var seek := move as SeekMovePhysics2D
+	if seek == null:
+		seek = SeekMovePhysics2D.new()
+		move = seek
+	seek.go_to(cell)
+	seek.tick(self)
+
 func resume_after_escape() -> void:
 	caught = false
 	falling = false
