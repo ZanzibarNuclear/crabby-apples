@@ -1,0 +1,23 @@
+[gd_scene format=3 uid="uid://bckj1l7e761qp"]
+
+[ext_resource type="PackedScene" uid="uid://tu15lfmms0glf" path="res://fun-with-physics/crabby_physics_board.tscn" id="1_2lsa8"]
+[ext_resource type="Script" uid="uid://g6n3pcfk34f5w" path="res://fun-with-physics/crabby_physics.gd" id="1_phys"]
+[ext_resource type="Resource" uid="uid://dq37d64dhaam4" path="res://levels/levels.tres" id="2_levels"]
+[ext_resource type="PackedScene" uid="uid://we5utm2x27wl" path="res://shared/crabby_ui.tscn" id="3_ui"]
+[ext_resource type="Script" uid="uid://fh5jg303ausk" path="res://shared/crabby_camera.gd" id="4_camera"]
+[ext_resource type="PackedScene" path="res://shared/crabby_sounds.tscn" id="5_sounds"]
+
+[node name="FunWithPhysics" type="Node2D" unique_id=1711817257]
+script = ExtResource("1_phys")
+levels = ExtResource("2_levels")
+
+[node name="CrabbyPhysicsBoard" parent="." unique_id=1254179781 instance=ExtResource("1_2lsa8")]
+
+[node name="CrabbyUI" parent="." unique_id=1520332855 instance=ExtResource("3_ui")]
+
+[node name="CrabbyCamera" type="Camera2D" parent="." unique_id=1447113061 node_paths=PackedStringArray("board", "play_area")]
+script = ExtResource("4_camera")
+board = NodePath("../CrabbyPhysicsBoard")
+play_area = NodePath("../CrabbyUI/Frame/PlayArea")
+
+[node name="CrabbySounds" parent="." unique_id=738894837 instance=ExtResource("5_sounds")]

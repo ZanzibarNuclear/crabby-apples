@@ -1,0 +1,58 @@
+[gd_scene format=3 uid="uid://9xw4ue3voy0ow"]
+
+[ext_resource type="Script" uid="uid://8fh9w2vf4ssj0" path="res://fun-with-physics/crabby_apple_physics_2d.gd" id="1_uqgmf"]
+[ext_resource type="Texture2D" uid="uid://b3iiq37pdenhf" path="res://art/2d/rotten-apple1.png" id="2_5m6np"]
+[ext_resource type="Texture2D" uid="uid://cm1ok3u7t6igw" path="res://art/2d/rotten-apple2.png" id="3_oigun"]
+[ext_resource type="Texture2D" uid="uid://jxwu7tj8llvt" path="res://art/2d/rotten-apple3.png" id="4_oigun"]
+[ext_resource type="Texture2D" uid="uid://8bci4uw0uced" path="res://art/2d/rotten-apple4.png" id="5_np8k4"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_uqgmf"]
+friction = 0.0
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_2lsa8"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_5m6np")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_oigun")
+}],
+"loop": 1,
+"name": &"default",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("4_oigun")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5_np8k4")
+}],
+"loop": 0,
+"name": &"splat",
+"speed": 5.0
+}]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_uqgmf"]
+size = Vector2(10, 9.5)
+
+[node name="CrabbyAppleFunPhysics2D" type="RigidBody2D" unique_id=1200272018]
+collision_mask = 3
+physics_material_override = SubResource("PhysicsMaterial_uqgmf")
+can_sleep = false
+lock_rotation = true
+contact_monitor = true
+max_contacts_reported = 8
+script = ExtResource("1_uqgmf")
+metadata/_edit_group_ = true
+
+[node name="Sprite" type="AnimatedSprite2D" parent="." unique_id=2078884757]
+sprite_frames = SubResource("SpriteFrames_2lsa8")
+
+[node name="CollisionBody" type="CollisionPolygon2D" parent="." unique_id=257367221]
+polygon = PackedVector2Array(4, -9, 9, -5, 9, -1, 4, 3, -4, 3, -9, -1, -9, -5, -4, -9)
+
+[node name="CollisionLegs" type="CollisionShape2D" parent="." unique_id=216798250]
+position = Vector2(0, 6.75)
+shape = SubResource("RectangleShape2D_uqgmf")

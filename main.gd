@@ -29,3 +29,6 @@ func _process(_delta: float) -> void:
 	elif Input.is_action_just_pressed("play_game_3"):
 		if active_level != 2:
 			load_level(2)
+	elif Input.is_action_just_pressed("play_game_4"):
+		if active_level != 3:
+			load_level(3)

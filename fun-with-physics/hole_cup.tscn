@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://d5q1cwotci425"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_nmhkj"]
+size = Vector2(18, 2)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_gnm2a"]
+size = Vector2(2, 14.5)
+
+[node name="HoleCup" type="AnimatableBody2D" unique_id=1086372038]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Bottom" type="CollisionShape2D" parent="." unique_id=1920063757]
+position = Vector2(0, -1)
+shape = SubResource("RectangleShape2D_nmhkj")
+debug_color = Color(0.16470589, 0.4627451, 0.36862746, 0.7764706)
+
+[node name="Side1" type="CollisionShape2D" parent="." unique_id=754425715]
+position = Vector2(-8, -8)
+shape = SubResource("RectangleShape2D_gnm2a")
+debug_color = Color(0.16470589, 0.4627451, 0.36862746, 0.7764706)
+
+[node name="Side2" type="CollisionShape2D" parent="." unique_id=1201956097]
+position = Vector2(8, -8)
+shape = SubResource("RectangleShape2D_gnm2a")
+debug_color = Color(0.16470589, 0.4627451, 0.36862746, 0.7764706)
