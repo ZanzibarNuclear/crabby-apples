@@ -33,6 +33,7 @@ func _ready() -> void:
 	camera.fit_board()
 	_place_shoveler()
 	spawn_round()
+	PlayLog.round_event("round_start", self)
 	round.refresh_pause()
 
 func spawn_round() -> void:
@@ -47,6 +48,7 @@ func spawn_round() -> void:
 			_scene_for(apple_spawn.kind),
 			apple_spawn.facing_dir()
 		)
+	PlayLog.round_event("round_spawn", self)
 
 func roll_random() -> LevelDefinition:
 	var template := levels.random_level
@@ -129,6 +131,7 @@ func spawn_apple(cell: Vector2i, packed: PackedScene = ROTTEN, facing: Vector2i 
 	place_apple(apple, cell)
 	apple.get_node("Sprite").play("default")
 	apple.tree_exited.connect(_on_apple_gone.bind(apple))
+	PlayLog.apple_event("spawn", apple, {"cell": cell})
 	return apple
 
 func place_apple(apple: RigidBody2D, cell: Vector2i) -> void:
@@ -136,6 +139,9 @@ func place_apple(apple: RigidBody2D, cell: Vector2i) -> void:
 	apple.global_position = stand - Vector2(0, _collision_bottom(apple))
 	apple.linear_velocity = Vector2.ZERO
 	apple.angular_velocity = 0.0
+	if apple.is_inside_tree():
+		PhysicsServer2D.body_set_state(apple.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, apple.global_transform)
+		PhysicsServer2D.body_set_state(apple.get_rid(), PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, Vector2.ZERO)
 
 func _collision_bottom(apple: RigidBody2D) -> float:
 	var legs := apple.get_node("CollisionLegs") as CollisionShape2D	
@@ -203,12 +209,14 @@ func knock_through(apple: CrabbyApplePhysics2D) -> void:
 		return
 	apple.dying = true
 	apple.smash_floor = board.floor_number(cell)
+	PlayLog.apple_event("knock_through", apple, {"cell": cell, "smash_floor": apple.smash_floor})
 	release_apple(apple)
 
 func on_shoveler_died() -> void:
 	round.on_shoveler_caught()
 
 func halt_apples() -> void:
+	PlayLog.round_event("halt_apples", self)
 	for apple in live_apples():
 		apple.halt()
 
@@ -259,9 +267,15 @@ func _check_shoveler_apples() -> void:
 		if apple.is_harmless():
 			harmless = apple
 			continue
+		var landed := shoveler.is_falling()
+		PlayLog.shoveler_event("apple_contact", shoveler, {
+			"apple": PlayLog.apple_fields(apple).get("apple", ""),
+			"harmless": false,
+			"falling": landed,
+		})
 		shoveler.die()
-		apple.eat_shoveler()
-		on_shoveler_died()
+		if landed:
+			apple.eat_shoveler()
 		return
 	if harmless != null:
 		shoveler.stop_at_apple()
@@ -308,6 +322,7 @@ func _clear_fall_span(apple: RigidBody2D) -> void:
 func splat_apple(apple: RigidBody2D) -> void:
 	_falling.erase(apple)
 	_clear_fall_span(apple)
+	PlayLog.apple_event("splat", apple)
 	apple.play_splat()
 	round.on_apple_splatted(apple.splat_points())
 
@@ -317,7 +332,9 @@ func _finish_knock_land(apple: CrabbyApplePhysics2D, land_cell: Vector2i) -> voi
 	apple.falling = false
 	apple.dying = false
 	var fallen: int = apple.smash_floor - board.floor_number(land_cell)
+	PlayLog.apple_event("knock_land", apple, {"cell": land_cell, "fallen": fallen})
 	if fallen >= apple.floors_to_splat():
+		PlayLog.apple_event("splat", apple, {"cell": land_cell, "fallen": fallen})
 		apple.play_splat()
 		round.on_apple_splatted(apple.splat_points())
 		return
@@ -343,6 +360,7 @@ func _step_fall(apple: RigidBody2D) -> void:
 	if caught != null and _resting_on_apple(walker, caught):
 		var hole := _cell_for_apple(caught)
 		if hole.x >= 0:
+			PlayLog.apple_event("chain", walker, {"onto": PlayLog.apple_fields(caught).get("apple", ""), "cell": hole})
 			knock_through(caught)
 			round.on_apple_chained()
 			_finish_knock_land(walker, hole)
@@ -399,6 +417,7 @@ func catch_apple(apple: RigidBody2D, cell: Vector2i) -> AnimatableBody2D:
 		apple.speed = 0.0
 		apple.linear_velocity.x = 0.0
 		apple.angular_velocity = 0.0
+		PlayLog.apple_event("catch", apple, {"cell": cell, "cup": "existing"})
 		return _cups[cell]
 	var cup := HOLE_CUP.instantiate() as AnimatableBody2D
 	cup.position = board.cup_position(cell)
@@ -411,6 +430,7 @@ func catch_apple(apple: RigidBody2D, cell: Vector2i) -> AnimatableBody2D:
 	apple.linear_velocity.x = 0.0
 	apple.angular_velocity = 0.0
 	_start_stuck_timer(cell)
+	PlayLog.apple_event("catch", apple, {"cell": cell})
 	return cup
 
 func _start_stuck_timer(cell: Vector2i) -> void:
@@ -473,6 +493,7 @@ func _finish_lift(cell: Vector2i) -> void:
 		apple.board = board
 		apple.resume_after_escape()
 		_hole_apples.erase(cell)
+		PlayLog.apple_event("climb_out", apple, {"cell": cell})
 	_lifts.erase(cell)
 
 func play_scoop_sound(opening: bool, cell: Vector2i) -> void:

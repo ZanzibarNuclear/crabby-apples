@@ -90,6 +90,7 @@ func die() -> void:
 	_lining_up = false
 	$ShovelTimer.stop()
 	show_pose("dead")
+	PlayLog.shoveler_event("death", self)
 	caught.emit()
 
 func is_dead() -> bool:
@@ -220,6 +221,7 @@ func start_fall(x: float) -> void:
 	_falling = true
 	_climb_intent = Vector2i.ZERO
 	speed = FALL_SPEED
+	PlayLog.shoveler_event("fall", self)
 	var feet := get_feet_position()
 	feet.x = x
 	global_position = feet
@@ -245,10 +247,16 @@ func _fall(delta: float) -> void:
 	global_position = Vector2(feet.x, land_y)
 	var eater := _dangerous_apple_here()
 	if eater != null:
+		PlayLog.shoveler_event("apple_contact", self, {
+			"apple": PlayLog.apple_fields(eater).get("apple", ""),
+			"harmless": false,
+			"falling": true,
+		})
 		eater.eat_shoveler()
 		die()
 		return
 	if apple != null and _landed_on(apple, land_y):
+		PlayLog.shoveler_event("drop_smash", self, {"apple": PlayLog.apple_fields(apple).get("apple", "")})
 		board.close_hole(apple.hole_cell())
 		apple.smash_through()
 	_start_landing()
@@ -291,6 +299,7 @@ func _start_landing() -> void:
 	var frames: SpriteFrames = _animation.sprite_frames
 	_land_left = frames.get_frame_duration("fall", 1) / frames.get_animation_speed("fall")
 	_hold_fall_frame(1)
+	PlayLog.shoveler_event("land", self)
 	landed.emit()
 
 func _tick_landing(delta: float) -> void:
@@ -318,10 +327,14 @@ func _pace(feet: Vector2) -> float:
 	return cruise
 
 func show_pose(anim_name: String) -> void:
+	if _dead and anim_name != "dead":
+		return
 	if _animation.animation != anim_name:
 		_animation.play(anim_name)
 
 func face_front() -> void:
+	if _dead:
+		return
 	$ShovelerSprite.flip_h = false
 	show_pose("face_front")
 
@@ -357,6 +370,11 @@ func _apple_body_touch() -> bool:
 			continue
 		var hit: Rect2 = apple.body_hitbox().intersection(mine)
 		if hit.size.x > 0.0 and hit.size.y > 0.0:
+			PlayLog.shoveler_event("apple_contact", self, {
+				"apple": PlayLog.apple_fields(apple).get("apple", ""),
+				"harmless": false,
+				"falling": _falling,
+			})
 			if _falling:
 				apple.eat_shoveler()
 			die()

@@ -8,6 +8,7 @@ const CHAIN_POINTS := 5
 const CLEAR_POINTS := 20
 const CLEAR_PAUSE := 5.0
 const START_LIVES := 3
+const MAX_LIVES := 5
 
 var host: Node
 var ui: CrabbyUI
@@ -32,6 +33,8 @@ func setup(game: Node, frame: CrabbyUI) -> void:
 	ui.random_canceled.connect(_on_random_canceled)
 	ui.quit_confirmed.connect(_on_quit_confirmed)
 	ui.quit_canceled.connect(_on_quit_canceled)
+	ui.game_over_confirmed.connect(_on_game_over_confirmed)
+	ui.game_over_canceled.connect(_on_game_over_canceled)
 	ui.help_changed.connect(refresh_pause)
 	ui.set_level(level_number)
 	ui.set_score(score)
@@ -63,6 +66,7 @@ func refresh_pause() -> void:
 		or ui.is_asking_restart()
 		or ui.is_asking_random()
 		or ui.is_asking_quit()
+		or ui.is_asking_game_over()
 		or ui.is_help_visible()
 	)
 
@@ -77,15 +81,20 @@ func handle_input(event: InputEvent) -> void:
 		ui.show_help()
 
 func on_shoveler_caught() -> void:
+	if round_over:
+		return
 	round_over = true
-	lives = maxi(lives - 1, 0)
-	ui.set_lives(lives)
+	PlayLog.round_event("death", host)
 	_play("clank")
 	host.halt_apples()
-	if lives > 0:
+	# Keep the reserve count until the next round is set up. The Shoveler
+	# on the board is the life that was just lost.
+	if lives > 1:
 		ui.show_retry()
-	else:
-		ui.show_outcome(false)
+		return
+	ui.show_game_over()
+	ui.ask_game_over()
+	refresh_pause()
 
 func on_apple_splatted(points: int) -> void:
 	_add_score(points)
@@ -108,8 +117,9 @@ func check_level_clear() -> void:
 	_savoring = true
 	_savor_id += 1
 	var savor_id := _savor_id
+	PlayLog.round_event("level_clear", host)
 	_add_score(CLEAR_POINTS)
-	lives = mini(START_LIVES, lives + 1)
+	lives = mini(MAX_LIVES, lives + 1)
 	ui.set_lives(lives)
 	_play("tada")
 	ui.show_clear()
@@ -134,7 +144,7 @@ func check_level_clear() -> void:
 	_win()
 
 func _on_quit_pressed() -> void:
-	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit():
+	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit() or ui.is_asking_game_over():
 		return
 	ui.ask_quit()
 	refresh_pause()
@@ -146,10 +156,10 @@ func _on_quit_canceled() -> void:
 	refresh_pause()
 
 func _on_replay_pressed() -> void:
-	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit():
+	if _restarting or ui.is_asking_restart() or ui.is_asking_random() or ui.is_asking_quit() or ui.is_asking_game_over():
 		return
 	if round_over:
-		if host.shoveler_dead() and lives > 0:
+		if host.shoveler_dead() and lives > 1:
 			_reset_round(false)
 		else:
 			_reset_round(true)
@@ -170,6 +180,7 @@ func _reset_round(full_restart: bool) -> void:
 	_savoring = false
 	_savor_id += 1
 	ui.hide_help()
+	ui.hide_game_over()
 	refresh_pause()
 	host.clear_actors()
 	await host.get_tree().process_frame
@@ -179,16 +190,20 @@ func _reset_round(full_restart: bool) -> void:
 		level_number = 1
 		random_run = false
 		rolled = null
+	elif host.shoveler_dead():
+		lives = maxi(lives - 1, 1)
 	round_over = false
 	_offering_random = false
 	host.set("level_number", level_number)
 	host.restore_opening()
 	host.reset_shoveler()
+	await _await_shoveler_physics()
 	ui.set_level(level_number)
 	ui.set_score(score)
 	ui.set_lives(lives)
 	ui.show_opening()
 	host.spawn_round()
+	PlayLog.round_event("round_start", host, {"restart": full_restart})
 	_restarting = false
 	refresh_pause()
 
@@ -197,9 +212,21 @@ func _begin_round(number: int) -> void:
 	host.set("level_number", level_number)
 	host.restore_opening()
 	host.reset_shoveler()
+	await _await_shoveler_physics()
 	ui.set_level(level_number)
 	ui.show_opening()
 	host.spawn_round()
+	PlayLog.round_event("round_start", host)
+
+func _await_shoveler_physics() -> void:
+	# CharacterBody2D keeps the previous physics transform until the next
+	# step. Spawning an apple on the old cell before that catch-up can
+	# overlap the stale body and kill the Shoveler at the new spawn.
+	var tree := host.get_tree()
+	if tree == null:
+		return
+	await tree.physics_frame
+	await tree.physics_frame
 
 func _offer_random() -> void:
 	_offering_random = true
@@ -217,6 +244,12 @@ func _on_random_canceled() -> void:
 	_offering_random = false
 	refresh_pause()
 	_win()
+
+func _on_game_over_confirmed() -> void:
+	_reset_round(true)
+
+func _on_game_over_canceled() -> void:
+	refresh_pause()
 
 func _win() -> void:
 	round_over = true

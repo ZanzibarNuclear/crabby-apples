@@ -51,6 +51,7 @@ var _stun_left := 0.0
 var _wriggle_left := 0.0
 var _escaping := false
 var _escape_fills := 0
+var _log_floor := -999
 
 var _walk := CrabbyWalkBasic2D.new()
 var _holes := CrabbyHoleBasic2D.new()
@@ -102,8 +103,19 @@ func stand_on(floor_line: Vector2) -> void:
 func begin() -> void:
 	_marching = true
 
+# Test hook. Gameplay never calls this. The apple walks and climbs toward
+# cell, using SeekMoveBasic2D. A hole is a legal target.
+func steer_to(cell: Vector2i) -> void:
+	var seek := move as SeekMoveBasic2D
+	if seek == null:
+		seek = SeekMoveBasic2D.new()
+		move = seek
+	seek.go_to(cell)
+	seek.tick(self)
+
 func halt() -> void:
 	_marching = false
+	PlayLog.apple_event("halt", self)
 
 func _process(delta: float) -> void:
 	if not _marching or board == null:
@@ -112,6 +124,7 @@ func _process(delta: float) -> void:
 		_holes.tick(self, delta)
 		return
 	move.tick(self)
+	_note_floor()
 	if direction.y == 0 and _holes.find_hole(self):
 		if board.is_hole(_hole) and _holes.hole_taken(self, _hole):
 			direction = -direction
@@ -122,6 +135,7 @@ func _process(delta: float) -> void:
 		return
 	_walk.step(self, delta)
 	_seen_x = global_position.x
+	_note_floor()
 
 func hurry_escape() -> void:
 	_holes.hurry_escape(self)
@@ -156,6 +170,7 @@ func smash_through() -> void:
 func eat_shoveler() -> void:
 	_marching = false
 	$AnimatedSprite2D.rotation = -PI / 2.0
+	PlayLog.apple_event("death_pose", self)
 
 func get_feet_position() -> Vector2:
 	return global_position
@@ -192,6 +207,19 @@ func live_apples() -> Array[CrabbyBasic2D]:
 
 func play_splat_animation() -> void:
 	$AnimatedSprite2D.play("splat")
+
+func _note_floor() -> void:
+	if board == null:
+		return
+	var floor_now: int = board.floor_number(cell_here())
+	if _log_floor == -999:
+		_log_floor = floor_now
+		return
+	if floor_now == _log_floor:
+		return
+	if direction.y == 0:
+		PlayLog.apple_event("floor_change", self, {"from": _log_floor, "to": floor_now})
+	_log_floor = floor_now
 
 func set_stuck_hitbox(stuck: bool) -> void:
 	var shape_node := $CollisionShape2D as CollisionShape2D
@@ -344,9 +372,12 @@ class MotionHooks:
 			_crab._escape_fills = value
 
 	func clear_climb() -> void:
+		if _crab._column >= 0:
+			PlayLog.apple_event("climb_end", _crab)
 		_crab._shaft = []
 		_crab._column = -1
 
 	func start_climb(column: int, lines: Array[float]) -> void:
 		_crab._column = column
 		_crab._shaft = lines
+		PlayLog.apple_event("climb_start", _crab, {"column": column})

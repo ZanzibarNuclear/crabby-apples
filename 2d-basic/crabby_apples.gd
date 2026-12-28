@@ -27,6 +27,7 @@ func _ready() -> void:
 	camera.fit_board()
 	_place_shoveler()
 	_spawn.spawn(self)
+	PlayLog.round_event("round_start", self)
 	round.refresh_pause()
 
 func live_apples() -> Array[CrabbyBasic2D]:
@@ -56,6 +57,7 @@ func register_apple(apple: CrabbyBasic2D) -> void:
 	apple.splatted.connect(_on_apple_splatted.bind(apple))
 	apple.chained.connect(round.on_apple_chained)
 	apple.tree_exited.connect(_on_apple_gone.bind(apple))
+	PlayLog.apple_event("spawn", apple)
 
 func escaping_apple_in(cell: Vector2i) -> CrabbyBasic2D:
 	for apple in live_apples():
@@ -64,6 +66,7 @@ func escaping_apple_in(cell: Vector2i) -> CrabbyBasic2D:
 	return null
 
 func halt_apples() -> void:
+	PlayLog.round_event("halt_apples", self)
 	for apple in live_apples():
 		apple.halt()
 
@@ -84,6 +87,7 @@ func reset_shoveler() -> void:
 
 func spawn_round() -> void:
 	_spawn.spawn(self)
+	PlayLog.round_event("round_spawn", self)
 
 func roll_random() -> LevelDefinition:
 	return _spawn.roll_random(self)
@@ -107,6 +111,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	round.handle_input(event)
 
 func _on_apple_splatted(apple: CrabbyBasic2D) -> void:
+	PlayLog.apple_event("splat", apple)
 	round.on_apple_splatted(apple.splat_points())
 
 func _on_apple_gone(apple: CrabbyBasic2D) -> void:
