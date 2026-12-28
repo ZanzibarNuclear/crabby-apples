@@ -9,7 +9,8 @@ func _init() -> void:
 # The first walk is along the floor toward the Shoveler. Level facing is ignored.
 # Directly above or below him, green keeps its own facing and walks to a ladder.
 func begin() -> void:
-	_face_shoveler_along_floor()
+	if not (move is SeekMoveFunPhysics2D):
+		_face_shoveler_along_floor()
 	super()
 
 func splat_points() -> int:
