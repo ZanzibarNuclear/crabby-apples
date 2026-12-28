@@ -139,6 +139,9 @@ func place_apple(apple: RigidBody2D, cell: Vector2i) -> void:
 	apple.global_position = stand - Vector2(0, _collision_bottom(apple))
 	apple.linear_velocity = Vector2.ZERO
 	apple.angular_velocity = 0.0
+	if apple.is_inside_tree():
+		PhysicsServer2D.body_set_state(apple.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, apple.global_transform)
+		PhysicsServer2D.body_set_state(apple.get_rid(), PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, Vector2.ZERO)
 
 func _collision_bottom(apple: RigidBody2D) -> float:
 	var legs := apple.get_node("CollisionLegs") as CollisionShape2D	
@@ -273,7 +276,6 @@ func _check_shoveler_apples() -> void:
 		shoveler.die()
 		if landed:
 			apple.eat_shoveler()
-		on_shoveler_died()
 		return
 	if harmless != null:
 		shoveler.stop_at_apple()

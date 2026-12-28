@@ -102,6 +102,7 @@ func is_falling() -> bool:
 func mark_start(origin: Vector2) -> void:
 	_start = origin
 	global_position = origin
+	velocity = Vector2.ZERO
 
 func reset_round() -> void:
 	_dead = false
@@ -118,6 +119,7 @@ func reset_round() -> void:
 	_stop_climb()
 	face_front()
 	global_position = _start
+	velocity = Vector2.ZERO
 
 func die() -> void:
 	if _dead:

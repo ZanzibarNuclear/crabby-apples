@@ -81,6 +81,8 @@ func handle_input(event: InputEvent) -> void:
 		ui.show_help()
 
 func on_shoveler_caught() -> void:
+	if round_over:
+		return
 	round_over = true
 	PlayLog.round_event("death", host)
 	_play("clank")
@@ -195,6 +197,7 @@ func _reset_round(full_restart: bool) -> void:
 	host.set("level_number", level_number)
 	host.restore_opening()
 	host.reset_shoveler()
+	await _await_shoveler_physics()
 	ui.set_level(level_number)
 	ui.set_score(score)
 	ui.set_lives(lives)
@@ -209,10 +212,21 @@ func _begin_round(number: int) -> void:
 	host.set("level_number", level_number)
 	host.restore_opening()
 	host.reset_shoveler()
+	await _await_shoveler_physics()
 	ui.set_level(level_number)
 	ui.show_opening()
 	host.spawn_round()
 	PlayLog.round_event("round_start", host)
+
+func _await_shoveler_physics() -> void:
+	# CharacterBody2D keeps the previous physics transform until the next
+	# step. Spawning an apple on the old cell before that catch-up can
+	# overlap the stale body and kill the Shoveler at the new spawn.
+	var tree := host.get_tree()
+	if tree == null:
+		return
+	await tree.physics_frame
+	await tree.physics_frame
 
 func _offer_random() -> void:
 	_offering_random = true

@@ -103,8 +103,28 @@ func is_harmless() -> bool:
 
 func touching_shoveler() -> bool:
 	for body in get_colliding_bodies():
-		if body != null and body.is_in_group("shoveler"):
-			return true
+		if body is CollisionObject2D and body.is_in_group("shoveler"):
+			return _overlaps_body(body as CollisionObject2D)
+	return false
+
+func _overlaps_body(body: CollisionObject2D) -> bool:
+	var space := get_world_2d().direct_space_state
+	if space == null:
+		return true
+	for owner_id in get_shape_owners():
+		if is_shape_owner_disabled(owner_id):
+			continue
+		var owner_transform := global_transform * shape_owner_get_transform(owner_id)
+		for shape_index in shape_owner_get_shape_count(owner_id):
+			var query := PhysicsShapeQueryParameters2D.new()
+			query.shape = shape_owner_get_shape(owner_id, shape_index)
+			query.transform = owner_transform
+			query.collision_mask = collision_mask
+			query.collide_with_bodies = true
+			query.exclude = [get_rid()]
+			for hit in space.intersect_shape(query, 8):
+				if hit.get("collider") == body:
+					return true
 	return false
 
 func halt() -> void:
