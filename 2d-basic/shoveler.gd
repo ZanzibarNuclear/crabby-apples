@@ -327,10 +327,14 @@ func _pace(feet: Vector2) -> float:
 	return cruise
 
 func show_pose(anim_name: String) -> void:
+	if _dead and anim_name != "dead":
+		return
 	if _animation.animation != anim_name:
 		_animation.play(anim_name)
 
 func face_front() -> void:
+	if _dead:
+		return
 	$ShovelerSprite.flip_h = false
 	show_pose("face_front")
 

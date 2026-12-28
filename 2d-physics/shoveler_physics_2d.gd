@@ -75,6 +75,8 @@ func _note_first_step() -> void:
 		game.begin_apples()
 
 func face_front() -> void:
+	if _dead:
+		return
 	speed = 0.0
 	_climbing = false
 	_climb_dir = Vector2i.ZERO
@@ -156,7 +158,7 @@ func handle_apple_contact(apple: Node2D) -> void:
 	if apple is CrabbyApplePhysics2D and (apple as CrabbyApplePhysics2D).is_harmless():
 		stop_at_apple()
 		return
-	if apple is CrabbyApplePhysics2D:
+	if apple is CrabbyApplePhysics2D and is_falling():
 		(apple as CrabbyApplePhysics2D).eat_shoveler()
 	PlayLog.shoveler_event("apple_contact", self, {
 		"apple": PlayLog.apple_fields(apple).get("apple", "") if apple is CrabbyApplePhysics2D else str(apple),
@@ -257,6 +259,8 @@ func _tick_climb(delta: float) -> void:
 	move_and_slide()
 	_handle_climb_contacts()
 	_check_apple_contacts()
+	if _dead:
+		return
 	if _dismount != Vector2i.ZERO and _reached_line(feet_position().y, board.floor_line_ahead(feet.y, _climb_dir, lines)):
 		_dismount_at()
 	elif _dismount == Vector2i.ZERO:
@@ -605,6 +609,8 @@ func _show_carry() -> void:
 	_use_sideways_shape()
 
 func _show_pose(anim_name: String) -> void:
+	if _dead and anim_name != "dead":
+		return
 	var sprite := $AnimatedSprite2D as AnimatedSprite2D
 	if sprite.animation != anim_name or not sprite.is_playing():
 		sprite.play(anim_name)

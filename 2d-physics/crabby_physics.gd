@@ -271,7 +271,8 @@ func _check_shoveler_apples() -> void:
 			"falling": landed,
 		})
 		shoveler.die()
-		apple.eat_shoveler()
+		if landed:
+			apple.eat_shoveler()
 		on_shoveler_died()
 		return
 	if harmless != null:

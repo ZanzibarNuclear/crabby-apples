@@ -86,6 +86,8 @@ func _step_toward(shoveler: ShovelerBasic2D, feet: Vector2, target_y: float, del
 		next_y = minf(next_y, target_y)
 	feet.y = next_y
 	shoveler.global_position = feet
+	if shoveler.is_dead():
+		return
 	if not is_equal_approx(next_y, target_y):
 		return
 	if get_off:
