@@ -4,6 +4,7 @@ extends CanvasLayer
 const OPENING_MESSAGE := "Watch out! Apples are on the loose!!"
 const RETRY_MESSAGE := "You died. Try again? (p)"
 const DIED_MESSAGE := "You died. Play again? (p)"
+const GAME_OVER_MESSAGE := "Game Over"
 const WON_MESSAGE := "You won! Play again? (p)"
 const CLEAR_MESSAGE := "Level clear!"
 
@@ -13,6 +14,8 @@ signal random_confirmed
 signal random_canceled
 signal quit_confirmed
 signal quit_canceled
+signal game_over_confirmed
+signal game_over_canceled
 signal help_changed
 
 @onready var _level: Label = $Frame/TopBar/Stats/Level
@@ -20,6 +23,8 @@ signal help_changed
 @onready var _spare_lives: Array[TextureRect] = [
 	$Frame/TopBar/Stats/Lives/Spare1,
 	$Frame/TopBar/Stats/Lives/Spare2,
+	$Frame/TopBar/Stats/Lives/Spare3,
+	$Frame/TopBar/Stats/Lives/Spare4,
 ]
 @onready var _message: Label = $Frame/BottomBar/Message
 @onready var _help_button: Button = $Frame/BottomBar/HelpButton
@@ -27,6 +32,7 @@ signal help_changed
 @onready var _restart_confirm: ConfirmationDialog = $Restart
 @onready var _random_confirm: ConfirmationDialog = $Random
 @onready var _quit_confirm: ConfirmationDialog = $Quit
+@onready var _game_over: ConfirmationDialog = $GameOver
 # Help is exclusive, so it steps aside while quit asks. No puts it back.
 var _restore_help := false
 var _help_open := false
@@ -38,6 +44,8 @@ func _ready() -> void:
 	_random_confirm.canceled.connect(func() -> void: random_canceled.emit())
 	_quit_confirm.confirmed.connect(func() -> void: quit_confirmed.emit())
 	_quit_confirm.canceled.connect(_on_quit_dialog_canceled)
+	_game_over.confirmed.connect(func() -> void: game_over_confirmed.emit())
+	_game_over.canceled.connect(func() -> void: game_over_canceled.emit())
 	_controls.confirmed.connect(_on_help_closed)
 	_controls.canceled.connect(_on_help_closed)
 	_controls.close_requested.connect(_on_help_closed)
@@ -67,6 +75,9 @@ func show_retry() -> void:
 
 func show_outcome(won: bool) -> void:
 	set_message(WON_MESSAGE if won else DIED_MESSAGE)
+
+func show_game_over() -> void:
+	set_message(GAME_OVER_MESSAGE)
 
 func show_clear() -> void:
 	set_message(CLEAR_MESSAGE)
@@ -102,6 +113,18 @@ func ask_quit() -> void:
 
 func is_asking_quit() -> bool:
 	return _quit_confirm.visible
+
+func ask_game_over() -> void:
+	if _game_over.visible:
+		return
+	_game_over.popup_centered()
+
+func hide_game_over() -> void:
+	if _game_over.visible:
+		_game_over.hide()
+
+func is_asking_game_over() -> bool:
+	return _game_over.visible
 
 func is_help_visible() -> bool:
 	return _help_open or _controls.visible

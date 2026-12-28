@@ -40,6 +40,7 @@ func restore_opening() -> void:
 	_held_holes.clear()
 	for row in _spans.keys():
 		_rebuild_row(row)
+	PlayLog.event("board_reset", {"variant": "physics"})
 
 # Outer edges of the painted cells, in world pixels.
 func board_rect() -> Rect2:
@@ -400,6 +401,7 @@ func dig(cell: Vector2i) -> bool:
 	if stage < 0 or stage >= DIG_STAGES.size() - 1:
 		return false
 	_set_stage(cell, DIG_STAGES[stage + 1])
+	PlayLog.board_event("dig", self, cell)
 	return true
 
 func fill(cell: Vector2i) -> bool:
@@ -407,10 +409,12 @@ func fill(cell: Vector2i) -> bool:
 	if stage <= 0:
 		return false
 	_set_stage(cell, DIG_STAGES[stage - 1])
+	PlayLog.board_event("fill", self, cell)
 	return true
 
 func restore(cell: Vector2i) -> void:
 	_to_solid(cell)
+	PlayLog.board_event("hole_restore", self, cell)
 
 func _dig_stage(cell: Vector2i) -> int:
 	return DIG_STAGES.find(_atlas(cell))

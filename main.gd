@@ -18,6 +18,7 @@ func load_level(index: int) -> void:
 	current_level = levels[index].instantiate()
 	add_child(current_level)
 	active_level = index
+	PlayLog.event("variant", {"index": index})
 
 func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed("play_game_1"):

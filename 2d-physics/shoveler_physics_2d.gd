@@ -75,6 +75,8 @@ func _note_first_step() -> void:
 		game.begin_apples()
 
 func face_front() -> void:
+	if _dead:
+		return
 	speed = 0.0
 	_climbing = false
 	_climb_dir = Vector2i.ZERO
@@ -94,9 +96,13 @@ func face_front() -> void:
 func is_dead() -> bool:
 	return _dead
 
+func is_falling() -> bool:
+	return _falling or _landing
+
 func mark_start(origin: Vector2) -> void:
 	_start = origin
 	global_position = origin
+	velocity = Vector2.ZERO
 
 func reset_round() -> void:
 	_dead = false
@@ -113,6 +119,7 @@ func reset_round() -> void:
 	_stop_climb()
 	face_front()
 	global_position = _start
+	velocity = Vector2.ZERO
 
 func die() -> void:
 	if _dead:
@@ -129,6 +136,7 @@ func die() -> void:
 	$AnimatedSprite2D.flip_h = false
 	_show_pose("dead")
 	_use_front_shape()
+	PlayLog.shoveler_event("death", self)
 	var game := get_parent()
 	if game != null and game.has_method("on_shoveler_died"):
 		game.on_shoveler_died()
@@ -152,8 +160,13 @@ func handle_apple_contact(apple: Node2D) -> void:
 	if apple is CrabbyApplePhysics2D and (apple as CrabbyApplePhysics2D).is_harmless():
 		stop_at_apple()
 		return
-	if apple is CrabbyApplePhysics2D:
+	if apple is CrabbyApplePhysics2D and is_falling():
 		(apple as CrabbyApplePhysics2D).eat_shoveler()
+	PlayLog.shoveler_event("apple_contact", self, {
+		"apple": PlayLog.apple_fields(apple).get("apple", "") if apple is CrabbyApplePhysics2D else str(apple),
+		"harmless": false,
+		"falling": is_falling(),
+	})
 	die()
 
 func _physics_process(delta: float) -> void:
@@ -248,6 +261,8 @@ func _tick_climb(delta: float) -> void:
 	move_and_slide()
 	_handle_climb_contacts()
 	_check_apple_contacts()
+	if _dead:
+		return
 	if _dismount != Vector2i.ZERO and _reached_line(feet_position().y, board.floor_line_ahead(feet.y, _climb_dir, lines)):
 		_dismount_at()
 	elif _dismount == Vector2i.ZERO:
@@ -395,6 +410,7 @@ func _start_fall() -> void:
 	_hold_fall_frame(0)
 	_use_front_shape()
 	_open_hole_underfoot()
+	PlayLog.shoveler_event("fall", self, {"hole": _fall_hole})
 
 func _start_landing() -> void:
 	_falling = false
@@ -404,6 +420,7 @@ func _start_landing() -> void:
 	velocity = Vector2.ZERO
 	_restore_fall_span()
 	_hold_fall_frame(1)
+	PlayLog.shoveler_event("land", self)
 	var game := get_parent()
 	if game != null and game.has_method("round_over") and game.round_over():
 		return
@@ -505,6 +522,7 @@ func _land_on_hole_apple() -> bool:
 		return _dead
 	var game := get_parent()
 	if game != null and game.has_method("knock_through"):
+		PlayLog.shoveler_event("drop_smash", self, {"apple": PlayLog.apple_fields(apple).get("apple", "")})
 		game.knock_through(apple)
 	_start_landing()
 	return true
@@ -593,6 +611,8 @@ func _show_carry() -> void:
 	_use_sideways_shape()
 
 func _show_pose(anim_name: String) -> void:
+	if _dead and anim_name != "dead":
+		return
 	var sprite := $AnimatedSprite2D as AnimatedSprite2D
 	if sprite.animation != anim_name or not sprite.is_playing():
 		sprite.play(anim_name)

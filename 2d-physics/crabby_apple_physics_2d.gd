@@ -42,6 +42,9 @@ var _bounce_left := 0.0
 var _debug_stall_frames := 0
 var _debug_stall_pos := Vector2.ZERO
 var _debug_stall_reported := false
+var _log_drop_hole := Vector2i(-1, -1)
+var _log_miss_hole := Vector2i(-1, -1)
+var _log_floor := -999
 
 func _ready() -> void:
 	add_to_group("apple")
@@ -50,6 +53,16 @@ func _ready() -> void:
 
 func begin() -> void:
 	waiting = false
+
+# Test hook. Gameplay never calls this. The apple walks and climbs toward
+# cell, using SeekMovePhysics2D. A hole is a legal target.
+func steer_to(cell: Vector2i) -> void:
+	var seek := move as SeekMovePhysics2D
+	if seek == null:
+		seek = SeekMovePhysics2D.new()
+		move = seek
+	seek.go_to(cell)
+	seek.tick(self)
 
 func resume_after_escape() -> void:
 	caught = false
@@ -79,7 +92,9 @@ func floors_to_splat() -> int:
 func is_harmless() -> bool:
 	if caught or falling or dying or stunned or splatted or halted:
 		return true
-	if _dropping_into_hole():
+	# Contact is checked from the previous physics step, before this apple
+	# records the drop. Feet in the hole gap mean the apple is falling in.
+	if _over_hole_gap() or _dropping_into_hole():
 		return true
 	var game := get_parent()
 	if game != null and game.has_method("apple_is_escaping"):
@@ -88,8 +103,28 @@ func is_harmless() -> bool:
 
 func touching_shoveler() -> bool:
 	for body in get_colliding_bodies():
-		if body != null and body.is_in_group("shoveler"):
-			return true
+		if body is CollisionObject2D and body.is_in_group("shoveler"):
+			return _overlaps_body(body as CollisionObject2D)
+	return false
+
+func _overlaps_body(body: CollisionObject2D) -> bool:
+	var space := get_world_2d().direct_space_state
+	if space == null:
+		return true
+	for owner_id in get_shape_owners():
+		if is_shape_owner_disabled(owner_id):
+			continue
+		var owner_transform := global_transform * shape_owner_get_transform(owner_id)
+		for shape_index in shape_owner_get_shape_count(owner_id):
+			var query := PhysicsShapeQueryParameters2D.new()
+			query.shape = shape_owner_get_shape(owner_id, shape_index)
+			query.transform = owner_transform
+			query.collision_mask = collision_mask
+			query.collide_with_bodies = true
+			query.exclude = [get_rid()]
+			for hit in space.intersect_shape(query, 8):
+				if hit.get("collider") == body:
+					return true
 	return false
 
 func halt() -> void:
@@ -97,10 +132,12 @@ func halt() -> void:
 	speed = 0.0
 	linear_velocity = Vector2.ZERO
 	angular_velocity = 0.0
+	PlayLog.apple_event("halt", self)
 
 func eat_shoveler() -> void:
 	halt()
 	_sprite().rotation = -PI / 2.0
+	PlayLog.apple_event("death_pose", self)
 
 func begin_stun() -> void:
 	stunned = true
@@ -108,6 +145,8 @@ func begin_stun() -> void:
 	falling = false
 	caught = false
 	_stun_left = STUN_TIME
+	_hole = Vector2i(-1, -1)
+	_floor_row = -1
 	speed = 0.0
 	linear_velocity = Vector2.ZERO
 	angular_velocity = 0.0
@@ -116,6 +155,7 @@ func begin_stun() -> void:
 		direction = Vector2i.LEFT if randi() % 2 == 0 else Vector2i.RIGHT
 	_sprite().rotation = 0.0
 	_sprite().play("default")
+	PlayLog.apple_event("stun", self)
 
 func shoveler() -> ShovelerPhysics2D:
 	var game := get_parent()
@@ -211,25 +251,32 @@ func _physics_process(delta: float) -> void:
 	move.tick(self)
 	if climbing():
 		_climb_choice()
+		_note_floor()
 		return
 	if _try_partial():
 		return
 	_walk_choice()
 	if climbing():
+		_note_floor()
 		return
 	if _turn_from_taken_hole():
 		return
 	_try_hole()
+	_note_hole_drop()
+	_note_floor()
 
 func start_climb(column: int, dir: int) -> void:
 	_climb_column = column
 	direction = Vector2i.UP if dir < 0 else Vector2i.DOWN
+	PlayLog.apple_event("climb_start", self, {"column": column})
 	_held_floor = Vector2i(-1, -1)
 	speed = SPEED
 	gravity_scale = 0.0
 	_set_floor_pass(true)
 
 func stop_climb() -> void:
+	if _climb_column >= 0:
+		PlayLog.apple_event("climb_end", self)
 	_climb_column = -1
 	gravity_scale = 1.0
 	_set_floor_pass(false)
@@ -458,6 +505,7 @@ func _begin_fill() -> void:
 	_fill_wait = FILL_BEAT
 	speed = 0.0
 	linear_velocity.x = 0.0
+	PlayLog.apple_event("fill_start", self, {"cell": _fill_cell})
 
 func _tick_fill(delta: float) -> void:
 	if board.is_hole(_fill_cell) or not board.is_partial_hole(_fill_cell):
@@ -478,6 +526,7 @@ func _tick_stun(delta: float) -> void:
 		return
 	stunned = false
 	speed = SPEED
+	PlayLog.apple_event("stun_end", self)
 	var here: Vector2i = feet_cell()
 	var game := get_parent()
 	if board.is_hole(here):
@@ -509,7 +558,7 @@ func _try_hole() -> void:
 		return
 	_remember_floor()
 	_remember_hole()
-	if _hole.x < 0:
+	if not _hole_is_live():
 		return
 	if not board.hole_gap(global_position, _hole):
 		return
@@ -525,7 +574,10 @@ func _try_hole() -> void:
 		return
 	# The cup sides sit below the floor. Catch only after the apple has
 	# dropped far enough to fall inside, or it stops on the cup rim.
+	# Feet on the floor below are past that cup, so they are not a catch.
 	if feet_position().y < board.cup_position(_hole).y - 10.0:
+		return
+	if feet_position().y >= _hole_drop_limit(_hole):
 		return
 	caught = true
 	game.catch_apple(self, _hole)
@@ -565,22 +617,67 @@ func _remember_floor() -> void:
 	_floor_row = cell.y
 
 func _remember_hole() -> void:
+	if _hole.x >= 0 and not _hole_is_live():
+		_hole = Vector2i(-1, -1)
 	if _floor_row < 0:
 		return
 	var cell := Vector2i(board.cell_at(global_position).x, _floor_row)
 	if board.is_hole(cell) and board.hole_gap(global_position, cell):
 		_hole = cell
 
+func _hole_is_live() -> bool:
+	if board == null or _hole.x < 0:
+		return false
+	if not board.is_hole(_hole):
+		return false
+	if _dropping_into_hole():
+		return true
+	if _floor_row >= 0 and _hole.y != _floor_row:
+		return false
+	return board.hole_gap(global_position, _hole) or _feet_in_hole_span(_hole)
+
+func _over_hole_gap() -> bool:
+	if board == null:
+		var game := get_parent()
+		if game != null:
+			board = game.board
+	if board == null:
+		return false
+	var feet := feet_position()
+	var cell: Vector2i = board.feet_cell(feet)
+	if board.is_hole(cell) and board.hole_gap(feet, cell):
+		return true
+	if _hole_is_live() and board.hole_gap(feet, _hole) and _feet_in_hole_span(_hole):
+		return true
+	return false
+
 # Walking feet sit about 1 px below the stand line. A drop past that,
 # or a downward speed, means the apple has fallen into the hole.
+# Feet on the floor below are past the hole, not falling into it.
 func _dropping_into_hole() -> bool:
 	if board == null or _hole.x < 0:
 		return false
+	if not board.is_hole(_hole):
+		return false
 	if not board.hole_gap(global_position, _hole):
+		return false
+	if not _feet_in_hole_span(_hole):
 		return false
 	if feet_position().y > board.stand_position(_hole).y + 2.0:
 		return true
 	return linear_velocity.y > 8.0
+
+func _feet_in_hole_span(hole: Vector2i) -> bool:
+	var feet_y := feet_position().y
+	if feet_y < board.stand_position(hole).y - 2.0:
+		return false
+	return feet_y < _hole_drop_limit(hole)
+
+func _hole_drop_limit(hole: Vector2i) -> float:
+	var below := Vector2i(hole.x, hole.y + 1)
+	if board.can_walk(below) or board.is_hole(below) or board.is_ladder_cell(below):
+		return board.stand_position(below).y - 4.0
+	return board.cup_position(hole).y + 8.0
 
 func _debug_should_be_moving() -> bool:
 	if caught or waiting or halted or stunned or splatted or dying or _filling:
@@ -605,6 +702,42 @@ func _debug_check_stall() -> void:
 	var cell := Vector2i(-1, -1)
 	if board != null:
 		cell = feet_cell()
+	PlayLog.apple_event("stall", self, {"cell": cell})
 	push_error("Unstuck apple is not moving at %s cell=%s dir=%s speed=%s vel=%s falling=%s climbing=%s fill_approach=%s" % [
 		global_position, cell, direction, speed, linear_velocity, falling, climbing(), _fill_approach
 	])
+
+func _note_hole_drop() -> void:
+	if not PlayLog.enabled or board == null:
+		_log_drop_hole = Vector2i(-1, -1)
+		_log_miss_hole = Vector2i(-1, -1)
+		return
+	if not _hole_is_live() or not _dropping_into_hole():
+		_log_drop_hole = Vector2i(-1, -1)
+		return
+	if _log_drop_hole != _hole:
+		_log_drop_hole = _hole
+		PlayLog.apple_event("hole_enter", self, {"cell": _hole})
+	if caught:
+		return
+	if feet_position().y < board.cup_position(_hole).y - 10.0:
+		return
+	if feet_position().y >= _hole_drop_limit(_hole):
+		return
+	if _log_miss_hole == _hole:
+		return
+	_log_miss_hole = _hole
+	PlayLog.apple_event("hole_miss", self, {"cell": _hole})
+
+func _note_floor() -> void:
+	if board == null:
+		return
+	var floor_now: int = board.floor_number(feet_cell())
+	if _log_floor == -999:
+		_log_floor = floor_now
+		return
+	if floor_now == _log_floor:
+		return
+	if not climbing():
+		PlayLog.apple_event("floor_change", self, {"from": _log_floor, "to": floor_now})
+	_log_floor = floor_now
