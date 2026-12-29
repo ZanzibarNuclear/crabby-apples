@@ -2,6 +2,8 @@
 
 Living notes for playing 2D Basic and 2D Physics and spotting logic bugs. Update this file when a session teaches a better check.
 
+The play-test procedure is `.cursor/skills/playtest-crabby-apples/SKILL.md`. Follow that skill. Do not call a play-test finished while any required variant, level, or scenario is still unplayed.
+
 ## What to play
 
 Two complete variants share the same rules:
