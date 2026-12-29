@@ -49,15 +49,16 @@ Known variant differences, not bugs by themselves:
 
 ## How to set up a scenario
 
-Prefer a short scripted setup over a long free play when the bug needs a specific board:
+Use a test level and the steer strategy when the case needs a known layout and a known apple path.
 
-1. Load the variant.
-2. Open a hole with the board dig API (`dig_step` in Basic, `dig` in Physics), three times.
-3. Call `steer_to(cell)` on an apple so it walks into that hole. Gameplay never calls this.
-4. Watch catch, harmlessness, score, and whether the Shoveler dies.
-5. Repeat the same setup on the other variant. A rule that holds in one and fails in the other is a logic bug.
+1. Build a `LevelDefinition` with the Shoveler cell and the apples the case needs. Each `AppleSpawn` sets kind, floor, column, and facing.
+2. Start that round in the variant under test. Do not overwrite the designed rounds in `levels/levels.tres` unless asked.
+3. Open a hole with the board dig API (`dig_step` in Basic, `dig` in Physics), three times.
+4. Call `begin()` if the apple is still waiting, then `steer_to(cell)`. Gameplay never calls this. The apple walks and climbs toward the cell. A hole is a legal target.
+5. Watch catch, harmlessness, score, and whether the Shoveler dies.
+6. Repeat the same setup on the other variant. A rule that holds in one and fails in the other is a logic bug.
 
-Also check boot, variant keys, retry after death, and one real dig/smash path with the keyboard.
+`steer_to` replaces the apple's normal strategy. Rotten random movement, golden line-of-sight, and green guided-missile movement must also be played normally, with no steering. Play normally as well to see if anything unusual happens.
 
 ## How to spot issues
 
