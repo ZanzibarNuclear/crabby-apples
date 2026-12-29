@@ -2,7 +2,7 @@ extends Node2D
 
 @export var levels: Array[PackedScene] = []
 var current_level: Node = null
-var active_level = 3
+var active_level = 1
 
 func _ready() -> void:
 	load_level(active_level)
