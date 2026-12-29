@@ -178,6 +178,10 @@ func _floor_options(apple: CrabbyBasic2D, cell: Vector2i) -> Array[int]:
 
 func _side_open(apple: CrabbyBasic2D, cell: Vector2i, side: int) -> bool:
 	var neighbor := Vector2i(cell.x + side, cell.y)
+	# A hole is not a standing spot, but it is a legal walk. The apple
+	# still falls in once it reaches the middle.
+	if apple.board.is_hole(neighbor):
+		return true
 	for spot in apple.board.spots_on_floor(apple.board.floor_number(cell)):
 		if spot == neighbor:
 			return true
