@@ -4,4 +4,5 @@
 [ext_resource type="Script" path="res://fun-with-physics/rotten_apple_physics_2d.gd" id="2_script"]
 
 [node name="RottenAppleFunPhysics2D" instance=ExtResource("1_base")]
+mass = 1.0
 script = ExtResource("2_script")

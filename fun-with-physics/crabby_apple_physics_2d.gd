@@ -10,6 +10,8 @@ const FLOOR_SLACK := 1.0
 const FILL_BEAT := 0.6
 const FILL_CENTER_SLACK := 2.0
 const STUN_TIME := 1.0
+# Fun With Physics fall acceleration. Project default stays 980 for 2D Physics.
+const GRAVITY := 600.0
 # Temporary debug: an unstuck apple that stops moving is a bug.
 const DEBUG_STALL_FRAMES := 12
 const DEBUG_STALL_PIXELS := 0.5
@@ -48,6 +50,7 @@ var _log_floor := -999
 
 func _ready() -> void:
 	add_to_group("apple")
+	_apply_fun_gravity()
 	if direction == Vector2i.ZERO:
 		direction = Vector2i.LEFT if randi() % 2 == 0 else Vector2i.RIGHT
 
@@ -169,6 +172,10 @@ func face(way: Vector2i) -> void:
 	else:
 		direction = Vector2i.RIGHT
 
+func _apply_fun_gravity() -> void:
+	var world := float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
+	gravity_scale = 0.0 if world == 0.0 else GRAVITY / world
+
 func climbing() -> bool:
 	return direction.y != 0
 
@@ -278,7 +285,7 @@ func stop_climb() -> void:
 	if _climb_column >= 0:
 		PlayLog.apple_event("climb_end", self)
 	_climb_column = -1
-	gravity_scale = 1.0
+	_apply_fun_gravity()
 	_set_floor_pass(false)
 	_seen_x = feet_position().x
 	_seen_ready = true

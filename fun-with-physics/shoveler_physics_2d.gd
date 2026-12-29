@@ -15,6 +15,8 @@ const SCOOP_BEAT := 0.6
 const LINEUP_FRACTION := 1.0 / 3.0
 const LINEUP_INSET := 1.0
 const LINEUP_SLACK := 1.0
+# Fun With Physics fall acceleration. Project default stays 980 for 2D Physics.
+const GRAVITY := 600.0
 
 var board: Node2D
 var direction := Vector2i.LEFT
@@ -208,7 +210,7 @@ func _tick_walk(delta: float) -> void:
 		_tick_fall(delta)
 		return
 	if not is_on_floor():
-		velocity.y += get_gravity().y * delta
+		velocity.y += GRAVITY * delta
 	else:
 		velocity.y = 0.0
 	_steer_toward_ladder()
@@ -280,7 +282,7 @@ func _tick_fall(delta: float) -> void:
 		velocity.x = clampf((target_x - global_position.x) * CENTER_PULL, -SPEED, SPEED)
 	else:
 		velocity.x = 0.0
-	velocity.y += get_gravity().y * delta
+	velocity.y += GRAVITY * delta
 	move_and_slide()
 	_check_apple_contacts()
 	if _dead:
@@ -695,7 +697,7 @@ func _tick_lineup(delta: float) -> void:
 	# Step onto the stand point without turning away from the brick.
 	speed = SPEED
 	if not is_on_floor():
-		velocity.y += get_gravity().y * delta
+		velocity.y += GRAVITY * delta
 	else:
 		velocity.y = 0.0
 	velocity.x = signf(dx) * SPEED

@@ -33,6 +33,7 @@ animations = [{
 }]
 
 [node name="GoldenAppleFunPhysics2D" instance=ExtResource("1_base")]
+mass = 1.5
 script = ExtResource("2_script")
 
 [node name="Sprite" parent="." index="0"]
