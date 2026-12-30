@@ -13,6 +13,8 @@ import math
 import os
 import numpy as np
 from mathutils import Vector, Matrix
+from mathutils.bvhtree import BVHTree
+from mathutils.geometry import barycentric_transform
 
 OUT = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
 
@@ -37,30 +39,43 @@ P = dict(
     eye_tall=0.94,                         # vertical radius factor
     eye_depth=0.80,
     eye_proud=0.024,                       # how far the eye front sits ahead of the local skin
+    eye_yaw=14.0,                          # degrees each eye turns outward
     socket_depth=0.012,
+    socket_inner=0.014,                    # extra recess on the nose side so the inner corner of the eye shows
 
-    # ---- brow / lid fold (heavy angry red fold cutting the top of each orb) ----
-    lid_outer=0.86,                        # lid line height at outer end (fraction of eye vertical radius)
-    lid_inner=-0.05,                       # lid line height at inner end (down toward nose bridge)
-    lid_bow=0.10,                          # slight upward bow of the lid line
-    lid_extent=1.30,                       # half-length of lid fold, in eye radii
-    brow=0.032,                            # forward bulge of the brow fold
-    brow_above=0.70,                       # fold width above the lid line (eye radii)
-    brow_below=0.18,                       # fold thickness below the lid line (eye radii)
-    brow_drop=0.006,                       # fold edge hangs down over the eye
-    brow_inner=0.25,                       # heavier toward the nose bridge
-    brow_gap=0.012,
+    # ---- upper eyelids (heavy rounded folds slanting down toward the nose) ----
+    # Edge in eye radii, with u = -1 at the outer corner and +1 at the inner corner:
+    #   height = lid_mid - lid_slope * u - lid_curve * u * u
+    lid_mid=0.46,                          # edge height at the centre of the eye (lower = heavier lid)
+    lid_slope=0.90,                        # how steeply the edge drops toward the nose
+    lid_curve=0.25,                        # arch of the edge over the eye
+    lid_thick=0.026,                       # thickness of the rounded fold
+    lid_width=0.85,                        # width of the fold above its edge, in eye radii
+    lid_brow=0.010,                        # broad swell blending the fold into the forehead
+    lid_outer_end=-1.20,                   # u where the fold fades out above the outer corner
+    lid_inner_end=0.78,                    # u where the rounded inner end of the fold begins
+
+    # ---- lower eyelids (puffy bags wrapping under each orb) ----
+    llid_mid=-0.88,                        # bag sits just under the orb at the centre
+    llid_slope=-0.22,                      # bag rises toward the nose (pinched inner corner)
+    llid_curve=0.10,                       # slight smile of the bag
+    llid_thick=0.028,                      # thickness of the lower bag
+    llid_width=0.80,                       # how far the bag extends down the cheek
+    llid_brow=0.010,                       # swell blending the bag into the cheek
+    llid_outer_end=-1.15,
+    llid_inner_end=0.72,
 
     # ---- mouth (wicked upward-curving crescent grin) ----
     mouth_w=0.276, mouth_h=0.112, mouth_z=0.512, mouth_smile=0.072,
     mouth_depth=0.090,
     mouth_bend=0.80,
     mouth_cavity_w=0.266,
-    mouth_teeth_lower_y=0.024,
-    teeth_forward_u=0.040,                 # push upper teeth toward the front so they read in profile
-    teeth_forward_l=0.0,
+    teeth_inset_u=0.018,                   # how far upper tooth roots sit behind the lip
+    teeth_inset_l=0.018,                   # how far lower tooth roots sit behind the lip
     tooth_count_u=6,
     tooth_count_l=5,
+    tooth_spacing=0.050,                   # centre-to-centre gap; shrinks only if a row won't fit the opening
+    teeth_min_gap=0.60,                    # keep teeth where the opening is at least this fraction of its centre height
 
     # ---- stems ----
     stem_r=0.0195,                         # olive-green V stems
@@ -102,6 +117,16 @@ def smoothstep(a, b, x):
 
 def gauss(d, w):
     return math.exp(-(d / w) ** 2)
+
+def _write_image(img, filename):
+    """Write a packed PNG next to the blend and into textures/, so Godot and Blender both see it."""
+    os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
+    for folder in (OUT, os.path.join(OUT, "textures")):
+        path = os.path.join(folder, filename if folder.endswith("textures") else f"crabby_apple_{filename}")
+        img.filepath_raw = path
+        img.file_format = "PNG"
+        img.save()
+    img.pack()
 
 # ---------------------------------------------------------------- procedural textures (glTF-safe packed images)
 def _value_noise_2d(h, w, grid_y, grid_x, seed=0):
@@ -162,22 +187,21 @@ def make_apple_textures():
     g = g * (1.0 - 0.65 * dm) + 0.50 * (0.65 * dm)
     b = b * (1.0 - 0.30 * dm) + 0.11 * (0.30 * dm)
 
-    # Crisp pale apple lenticels (speckles)
+    # Pale apple lenticels: lots of tiny dots, a few slightly larger, all flat in colour.
     rng = np.random.default_rng(77)
     speck = np.zeros((H, W), dtype=np.float32)
-    n_specks = 3200
-    sy = rng.integers(int(H * 0.08), int(H * 0.90), size=n_specks)
+    n_specks = 9000
+    sy = rng.integers(int(H * 0.07), int(H * 0.91), size=n_specks)
     sx = rng.integers(0, W, size=n_specks)
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            wgt = 0.90 if (dx == 0 and dy == 0) else 0.34
-            speck[(sy + dy) % H, (sx + dx) % W] = np.maximum(
-                speck[(sy + dy) % H, (sx + dx) % W], wgt
-            )
+    amp = rng.uniform(0.55, 1.0, size=n_specks).astype(np.float32)
+    speck[sy, sx] = np.maximum(speck[sy, sx], amp)
+    speck[(sy + 1) % H, sx] = np.maximum(speck[(sy + 1) % H, sx], amp * 0.45)
+    speck[sy, (sx + 1) % W] = np.maximum(speck[sy, (sx + 1) % W], amp * 0.35)
+    speck[sy, (sx - 1) % W] = np.maximum(speck[sy, (sx - 1) % W], amp * 0.35)
     speck *= (1.0 - 0.75 * dimple_mask)
-    r = np.clip(r + 0.28 * speck, 0.0, 1.0)
-    g = np.clip(g + 0.25 * speck, 0.0, 1.0)
-    b = np.clip(b + 0.12 * speck, 0.0, 1.0)
+    r = np.clip(r + 0.32 * speck, 0.0, 1.0)
+    g = np.clip(g + 0.28 * speck, 0.0, 1.0)
+    b = np.clip(b + 0.14 * speck, 0.0, 1.0)
 
     rgba = np.ones((H, W, 4), dtype=np.float32)
     rgba[:, :, 0] = r
@@ -187,10 +211,11 @@ def make_apple_textures():
     img_col = bpy.data.images.new("AppleSkin_Albedo", width=W, height=H, alpha=False)
     img_col.colorspace_settings.name = "sRGB"
     img_col.pixels.foreach_set(rgba.ravel())
-    img_col.pack()
+    _write_image(img_col, "AppleSkin_Albedo.png")
 
-    rough = 0.38 + 0.06 * fine + 0.03 * (1.0 - streaks) + 0.08 * dimple_mask - 0.03 * speck
-    rough = np.clip(rough, 0.32, 0.58)
+    # Waxy skin: glossier in the streaks, a little duller in the dimple.
+    rough = 0.24 + 0.07 * fine + 0.04 * (1.0 - streaks) + 0.10 * dimple_mask - 0.03 * speck
+    rough = np.clip(rough, 0.18, 0.40)
     r_rgba = np.ones((H, W, 4), dtype=np.float32)
     r_rgba[:, :, 0] = rough
     r_rgba[:, :, 1] = rough
@@ -198,15 +223,15 @@ def make_apple_textures():
     img_rgh = bpy.data.images.new("AppleSkin_Roughness", width=W, height=H, alpha=False)
     img_rgh.colorspace_settings.name = "Non-Color"
     img_rgh.pixels.foreach_set(r_rgba.ravel())
-    img_rgh.pack()
+    _write_image(img_rgh, "AppleSkin_Roughness.png")
 
-    # Subtle organic waxy skin micro-bump normal map
+    # Fine waxy micro-bump. Speckles stay mostly in the albedo so they do not puff into warts.
     h_field = 0.55 * fine + 0.30 * mottle + 0.15 * speck
-    n_rgba = _height_to_normal_rgba(h_field, strength=0.65)
+    n_rgba = _height_to_normal_rgba(h_field, strength=0.80)
     img_nrm = bpy.data.images.new("AppleSkin_Normal", width=W, height=H, alpha=False)
     img_nrm.colorspace_settings.name = "Non-Color"
     img_nrm.pixels.foreach_set(n_rgba.ravel())
-    img_nrm.pack()
+    _write_image(img_nrm, "AppleSkin_Normal.png")
 
     return img_col, img_rgh, img_nrm
 
@@ -226,13 +251,13 @@ def make_leg_textures():
     img = bpy.data.images.new("LegBrown_Albedo", width=W, height=H, alpha=False)
     img.colorspace_settings.name = "sRGB"
     img.pixels.foreach_set(rgba.ravel())
-    img.pack()
+    _write_image(img, "LegBrown_Albedo.png")
 
     n_rgba = _height_to_normal_rgba(bump, strength=1.1)
     img_nrm = bpy.data.images.new("LegBrown_Normal", width=W, height=H, alpha=False)
     img_nrm.colorspace_settings.name = "Non-Color"
     img_nrm.pixels.foreach_set(n_rgba.ravel())
-    img_nrm.pack()
+    _write_image(img_nrm, "LegBrown_Normal.png")
     return img, img_nrm
 
 def mat(name, color, rough, coat=0.0, spec=0.5):
@@ -248,14 +273,30 @@ def mat(name, color, rough, coat=0.0, spec=0.5):
     m.diffuse_color = (*color, 1.0)
     return m
 
+def mat_eye():
+    """Wet black glass: a hard coat on a near-mirror orb so studio lights become catchlights."""
+    m = bpy.data.materials.new("EyeBlack")
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (0.0, 0.0, 0.0, 1.0)
+    b.inputs["Roughness"].default_value = 0.012
+    b.inputs["Specular IOR Level"].default_value = 1.0
+    b.inputs["IOR"].default_value = 1.49
+    b.inputs["Coat Weight"].default_value = 1.0
+    b.inputs["Coat Roughness"].default_value = 0.018
+    b.inputs["Coat IOR"].default_value = 1.52
+    m.diffuse_color = (0.001, 0.001, 0.001, 1.0)
+    return m
+
 def mat_apple(img_col, img_rgh, img_nrm):
     m = bpy.data.materials.new("AppleRed")
     m.use_nodes = True
     nt = m.node_tree
     bsdf = nt.nodes["Principled BSDF"]
-    bsdf.inputs["Specular IOR Level"].default_value = 0.48
-    bsdf.inputs["Coat Weight"].default_value = 0.10
-    bsdf.inputs["Coat Roughness"].default_value = 0.30
+    bsdf.inputs["Specular IOR Level"].default_value = 0.68
+    bsdf.inputs["Coat Weight"].default_value = 0.34
+    bsdf.inputs["Coat Roughness"].default_value = 0.14
+    bsdf.inputs["Coat IOR"].default_value = 1.45
 
     tex_c = nt.nodes.new("ShaderNodeTexImage")
     tex_c.image = img_col
@@ -268,7 +309,7 @@ def mat_apple(img_col, img_rgh, img_nrm):
     tex_n = nt.nodes.new("ShaderNodeTexImage")
     tex_n.image = img_nrm
     nrm = nt.nodes.new("ShaderNodeNormalMap")
-    nrm.inputs["Strength"].default_value = 0.35
+    nrm.inputs["Strength"].default_value = 0.50
     nt.links.new(tex_n.outputs["Color"], nrm.inputs["Color"])
     nt.links.new(nrm.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -358,6 +399,205 @@ def assign_spherical_uvs(ob, z_bot, z_top):
             us = [u + 1.0 if u < 0.5 else u for u in us]
         for li, u, vv in zip(poly.loop_indices, us, vs):
             uv_layer[li].uv = (u, vv)
+    try:
+        me.calc_tangents()
+    except RuntimeError:
+        pass
+
+def _lid_w(u):
+    """Height of the upper eyelid edge at u, in eye radii (u = -1 at the outer corner, +1 at the inner)."""
+    uc = max(-1.0, min(1.0, u))
+    w = P["lid_mid"] - P["lid_slope"] * uc - P["lid_curve"] * uc * uc
+    return w + (u - uc) * (-P["lid_slope"] - 2.0 * P["lid_curve"] * uc)
+
+def _llid_w(u):
+    """Height of the lower eyelid edge at u, in eye radii."""
+    uc = max(-1.0, min(1.0, u))
+    w = P["llid_mid"] - P["llid_slope"] * uc - P["llid_curve"] * uc * uc
+    return w + (u - uc) * (-P["llid_slope"] - 2.0 * P["llid_curve"] * uc)
+
+def _eye_center(sx):
+    ex, ez = sx * P["eye_x"], P["eye_z"]
+    return Vector((ex, body_surface_point(ex, ez) + P["eye_r"] * P["eye_depth"] - P["eye_proud"], ez))
+
+def _sstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+def _eye_dome(sx, X, Z):
+    """Forward depth (-y) of the front of the eyeball, extended smoothly past its rim."""
+    c = _eye_center(sx)
+    r = P["eye_r"]
+    a, b, cz = r * P["eye_wide"], r * P["eye_depth"], r * P["eye_tall"]
+    yaw = sx * math.radians(P["eye_yaw"])
+    cs, sn = math.cos(yaw), math.sin(yaw)
+    A = (sn / a) ** 2 + (cs / b) ** 2
+    B = cs * sn * (1 / a ** 2 - 1 / b ** 2)
+    C = (cs / a) ** 2 + (sn / b) ** 2
+    ap = 1.0 / math.sqrt(C - B * B / A)
+    dx, dz = X - c.x, Z - c.z
+    rho = np.hypot(dx / ap, dz / cz)
+    r0 = 0.85
+    h0 = math.sqrt(1 - r0 * r0)
+    hgt = np.where(rho < r0, np.sqrt(np.maximum(0.0, 1 - rho * rho)), h0 - (rho - r0) * (r0 / h0) * 0.6)
+    return -(c.y - B / A * dx) + hgt / math.sqrt(A)
+
+def _nearest_curve(U, V, cu, cw):
+    """For each grid point, nearest sample on a 2D curve: along-u, signed distance, arc length."""
+    cl = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(cu), np.diff(cw)))])
+    along = np.empty_like(U)
+    across = np.empty_like(U)
+    arcl = np.empty_like(U)
+    for i in range(U.shape[0]):
+        d2 = (U[i][:, None] - cu[None]) ** 2 + (V[i][:, None] - cw[None]) ** 2
+        k = d2.argmin(axis=1)
+        along[i] = cu[k]
+        arcl[i] = cl[k]
+        across[i] = np.sqrt(d2[np.arange(U.shape[1]), k]) * np.sign(V[i] - np.interp(U[i], cu, cw))
+    return along, across, arcl, cu, cl
+
+def _fold_height(along, across, arcl, cu, cl, u0, u1, width, thick, brow,
+                 crest=0.26, over_r=0.40, below_span=0.36, grow_a=-0.9, grow_b=0.3):
+    """Rounded capsule fold on one side of a lid edge. `across` is positive into the fold."""
+    grow = 0.55 + 0.45 * _sstep(grow_a, grow_b, along)
+    over = np.maximum(0.0, arcl - np.interp(u1, cu, cl))
+    toward_open = across < crest
+    span = np.where(toward_open, below_span, np.maximum(1e-4, width * (0.8 + 0.2 * grow) - crest))
+    rr = np.minimum(1.0, np.hypot(over / over_r, (across - crest) / span))
+    prof = np.where(toward_open, (1.0 - rr * rr) ** 0.8, (1.0 - rr * rr) ** 1.6)
+    taper = _sstep(u0, u0 + 0.9, along)
+    lift = thick * grow * taper * prof
+    swell = (brow * taper * np.exp(-((across - 0.75) / 0.65) ** 2)
+             * (1.0 - _sstep(0.0, 0.5, over)) * _sstep(-0.2, 0.4, across))
+    cover = _sstep(-0.10, 0.10, across) * taper
+    return lift, swell, cover
+
+def _smax(a, b, k=0.004):
+    h = np.maximum(k - np.abs(a - b), 0.0) / k
+    return np.maximum(a, b) + h * h * k * 0.25
+
+def sculpt_eyelids(bm):
+    """Sculpt upper lids and lower bags so each eye sits in an almond opening."""
+    ex, ez = P["eye_x"], P["eye_z"]
+    rx_e = P["eye_r"] * P["eye_wide"]
+    rz_e = P["eye_r"] * P["eye_tall"]
+
+    # Smooth reference surface of the coarse body (Phong tessellation).
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    bm.verts.index_update()
+    co = [v.co.copy() for v in bm.verts]
+    nr = [v.normal.copy() for v in bm.verts]
+    tris = [tuple(l.vert.index for l in t) for t in bm.calc_loop_triangles()]
+    ref = BVHTree.FromPolygons(co, tris)
+    e1, e2, e3 = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+
+    def base_f(x, z):
+        hit, _, idx, _ = ref.ray_cast(Vector((x, -2.0, z)), e2)
+        if hit is None:
+            s = -body_surface_point(x, z)
+            return s, s
+        i, j, k = tris[idx]
+        bc = barycentric_transform(hit, co[i], co[j], co[k], e1, e2, e3)
+        ph = sum(wt * (hit.y - nr[ii].y * (hit - co[ii]).dot(nr[ii])) for wt, ii in zip(bc, (i, j, k)))
+        return -hit.y, -ph
+
+    N = 110
+    gx1 = ex + 2.2 * rx_e
+    gz0, gz1 = ez - 2.6 * rz_e, ez + 3.0 * rz_e
+    X, Z = np.meshgrid(np.linspace(0.0, gx1, N), np.linspace(gz0, gz1, N), indexing="ij")
+    U, V = (ex - X) / rx_e, (Z - ez) / rz_e
+    gap = _sstep(0.0, 0.040, X)
+    cu = np.linspace(-3.0, 3.5, 1300)
+
+    ua, uacross, uarcl, ucu, ucl = _nearest_curve(U, V, cu, np.array([_lid_w(t) for t in cu]))
+    ulift, uswell, ucover = _fold_height(
+        ua, uacross, uarcl, ucu, ucl,
+        P["lid_outer_end"], P["lid_inner_end"],
+        P["lid_width"], P["lid_thick"], P["lid_brow"],
+    )
+
+    la, lacross, larcl, lcu, lcl = _nearest_curve(U, V, cu, np.array([_llid_w(t) for t in cu]))
+    # Lower fold lives below its edge, so flip the signed distance.
+    llift, lswell, lcover = _fold_height(
+        la, -lacross, larcl, lcu, lcl,
+        P["llid_outer_end"], P["llid_inner_end"],
+        P["llid_width"], P["llid_thick"], P["llid_brow"],
+        crest=0.22, over_r=0.36, below_span=0.28, grow_a=-0.8, grow_b=0.45,
+    )
+    # Keep the lower bags from fusing across the nose.
+    lgap = _sstep(0.012, 0.050, X)
+    llift *= lgap
+    lswell *= lgap
+    lcover *= lgap
+
+    lift = _smax(ulift, llift)
+    swell = _smax(uswell, lswell)
+    cover = np.maximum(ucover, lcover) * gap
+    geom = (lift + swell) * gap
+
+    fields = {}
+    for sx in (-1, 1):
+        S = np.array([[base_f(sx * max(X[i, j], 1e-4), Z[i, j])[1] for j in range(N)] for i in range(N)])
+        dome = _eye_dome(sx, sx * X, Z)
+        f0 = S + geom
+        f1 = dome + 0.004 + 0.75 * lift
+        k = 0.018
+        hk = np.maximum(k - np.abs(f0 - f1), 0.0) / k
+        f = np.maximum(f0, f1) + hk * hk * k * 0.25
+        H = (f0 - S) + (f - f0) * cover
+        for _ in range(2):
+            Hp = np.pad(H, 1, mode="edge")
+            H = 0.5 * H + 0.125 * (Hp[:-2, 1:-1] + Hp[2:, 1:-1] + Hp[1:-1, :-2] + Hp[1:-1, 2:])
+        H = np.where(cover > 0.99, np.maximum(H, dome + 0.003 - S), H)
+        H[-1, :] = 0
+        H[:, 0] = H[:, -1] = 0
+        fields[sx] = H
+
+    def sample(F, x, z):
+        fi = abs(x) / gx1 * (N - 1)
+        fj = (z - gz0) / (gz1 - gz0) * (N - 1)
+        if not (0 <= fi < N - 1 and 0 <= fj < N - 1):
+            return None
+        i, j = int(fi), int(fj)
+        a, b = fi - i, fj - j
+        return float((F[i, j] * (1 - a) + F[i + 1, j] * a) * (1 - b) + (F[i, j + 1] * (1 - a) + F[i + 1, j + 1] * a) * b)
+
+    def height(x, z):
+        return sample(fields[1 if x >= 0 else -1], x, z) or 0.0
+
+    def near(c, rad):
+        return any(height(c.x + dx, c.z + dz) > 0.0005 for dx in (-rad, 0, rad) for dz in (-rad, 0, rad))
+
+    def udist(c):
+        d = sample(uacross, c.x, c.z)
+        return 9.0 if d is None else d
+
+    def ldist(c):
+        d = sample(lacross, c.x, c.z)
+        return 9.0 if d is None else d
+
+    def refine(test):
+        edges = {}
+        for f in bm.faces:
+            c = f.calc_center_median()
+            if c.y < -0.12 and test(c):
+                edges.update(dict.fromkeys(f.edges))
+        bmesh.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True)
+
+    refine(lambda c: near(c, 0.02))
+    refine(lambda c: (-0.4 < udist(c) < 0.7 or -0.7 < ldist(c) < 0.4) and near(c, 0.01))
+    refine(lambda c: (abs(udist(c)) < 0.2 or abs(ldist(c)) < 0.2)
+           and math.hypot((ex - abs(c.x)) / rx_e, (c.z - ez) / rz_e) < 1.25)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+
+    for v in bm.verts:
+        if v.co.y > -0.12:
+            continue
+        h = height(v.co.x, v.co.z)
+        if h > 1e-5:
+            flat, sm = base_f(v.co.x, v.co.z)
+            v.co.y = -(flat + (sm - flat) * smoothstep(0.0, 0.006, h) + h)
 
 def build_body(material):
     bm = bmesh.new()
@@ -386,36 +626,21 @@ def build_body(material):
         saddle = -P["top_saddle"] * (0.5 - 0.5 * math.cos(2.0 * phi)) * radial
         v.co = Vector((X, Y, Z + valley + saddle))
 
-    # Sculpt shallow sockets & a heavy angry lid fold that cuts across the top of each orb
+    # Sculpt shallow sockets, then the heavy lids that cut across the top of each eye.
     for sx in (-1, 1):
         ex, ez = sx * P["eye_x"], P["eye_z"]
-        inner = -sx
         rx_e = P["eye_r"] * P["eye_wide"]
         rz_e = P["eye_r"] * P["eye_tall"]
         for v in bm.verts:
             if v.co.y > 0.02:
                 continue
             front = smoothstep(0.02, -0.14, v.co.y)
-            dx = v.co.x - ex
-            dz = v.co.z - ez
-            u = dx * inner / rx_e            # +u toward the nose bridge
-            w = dz / rz_e
-            d = math.hypot(u, w)
-            v.co.y += P["socket_depth"] * gauss(d, 1.0) * front
-
-            t = max(-1.0, min(1.0, u / P["lid_extent"]))
-            lid = P["lid_outer"] + (P["lid_inner"] - P["lid_outer"]) * (0.5 + 0.5 * t) \
-                + P["lid_bow"] * (1.0 - t * t)
-            dw = w - lid
-            span = P["brow_above"] if dw >= 0.0 else P["brow_below"]
-            wb = max(0.0, 1.0 - (dw / span) ** 2) ** 1.4
-            along = 1.0 - smoothstep(P["lid_extent"] * 0.72, P["lid_extent"] * 1.05, abs(u))
-            boost = 1.0 + P["brow_inner"] * smoothstep(-0.6, 1.0, u)
-            nose = smoothstep(P["brow_gap"] * 0.3, P["brow_gap"] * 1.6, abs(v.co.x))
-            k = wb * along * front * boost * nose
-            v.co.y -= P["brow"] * k
-            if dw < 0.0:
-                v.co.z -= P["brow_drop"] * k
+            u = (v.co.x - ex) * -sx / rx_e     # +u toward the nose bridge
+            w = (v.co.z - ez) / rz_e
+            v.co.y += P["socket_depth"] * gauss(math.hypot(u, w), 1.0) * front
+            v.co.y += P["socket_inner"] * gauss(math.hypot(u - 0.75, w + 0.35), 0.6) * front
+            v.co.y += 0.005 * gauss(math.hypot(u * 0.85, w + 1.05), 0.55) * front
+    sculpt_eyelids(bm)
 
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -473,31 +698,94 @@ def build_mouth_cavity(material, front_y):
     ob.location = (0.0, front_y + 0.075 + P["mouth_depth"] + 0.012, P["mouth_z"] - 0.025)
     return ob
 
-def build_teeth(name, material, front_y, upper=True, count=12):
-    """Row of sharp fangs along the crescent grin arc."""
+def _bvh(ob):
+    me = ob.data
+    return BVHTree.FromPolygons([v.co.copy() for v in me.vertices], [tuple(p.vertices) for p in me.polygons])
+
+class MouthOpening:
+    """The opening actually cut into the body, measured by comparing the skin before and after the cut.
+    The bent cutter only breaks the surface across the middle of `mouth_w`."""
+
+    def __init__(self, skin, cut):
+        self.skin, self.cut = skin, cut
+        self.z_lo = P["mouth_z"] - P["mouth_h"] - 0.02
+        self.z_hi = P["mouth_z"] + P["mouth_smile"] + 0.03
+        _, _, self.center_gap = self.column(0.0)
+        # Walk outward from the centre and stop where the opening gets too narrow for a tooth.
+        step = 0.002
+        limits = []
+        for sx in (-1, 1):
+            x = 0.0
+            while x < P["mouth_w"]:
+                col = self.column(sx * (x + step))
+                if col is None or col[2] < P["teeth_min_gap"] * self.center_gap:
+                    break
+                x += step
+            limits.append(x)
+        self.half_width = min(limits)
+
+    def skin_y(self, x, z):
+        hit = self.skin.ray_cast(Vector((x, -2.0, z)), Vector((0, 1, 0)))[0]
+        return hit.y if hit else body_surface_point(x, z)
+
+    def column(self, x):
+        """(bottom z, top z, height) of the opening at x, seen from the front, or None if closed."""
+        n = 160
+        zs = []
+        for i in range(n + 1):
+            z = self.z_lo + (self.z_hi - self.z_lo) * i / n
+            o, d = Vector((x, -2.0, z)), Vector((0, 1, 0))
+            a = self.skin.ray_cast(o, d)[0]
+            b = self.cut.ray_cast(o, d)[0]
+            if a and b and b.y - a.y > 0.01:
+                zs.append(z)
+        return (zs[0], zs[-1], zs[-1] - zs[0]) if zs else None
+
+def build_teeth(name, material, opening, upper=True, count=6):
+    """Row of sharp fangs rooted inside the lips, confined to the actual mouth opening."""
     bm = bmesh.new()
-    mw = P["mouth_w"]
+    r0 = 0.0135
+    embed = 0.012
+    segs = 10
+    sign = -1.0 if upper else 1.0          # direction the tip points in Z
+    inset = P["teeth_inset_u"] if upper else P["teeth_inset_l"]
+    spacing = P["tooth_spacing"]
+    if count > 1:
+        spacing = min(spacing, 2.0 * max(0.0, opening.half_width - r0) / (count - 1))
+        r0 = min(r0, 0.45 * spacing)
     for i in range(count):
-        t = -1.0 + 2.0 * (i + 0.5) / count
-        xf = t * 0.88
-        x = xf * mw
-        if upper:
-            z = _mouth_top_z(xf) + 0.002
-        else:
-            z = _mouth_bot_z(xf) - 0.002
-        y = body_surface_point(x, z) + (0.026 if upper else P["mouth_teeth_lower_y"]) \
-            - (P["teeth_forward_u"] if upper else P["teeth_forward_l"]) * (1.0 - xf * xf) ** 3
-        scale_t = 1.0 - 0.34 * (xf * xf)
-        h = (0.060 if upper else 0.052) * scale_t
-        r = 0.0120 * scale_t
+        x = (i - 0.5 * (count - 1)) * spacing
+        zb, zt, gap = opening.column(x)
+        zc = 0.5 * (zb + zt)
+        lip_z = zt if upper else zb
+        u = x / max(opening.half_width, 1e-4)
+        scale_t = 1.0 - 0.25 * min(1.0, u * u)
+        visible = min((0.052 if upper else 0.050) * scale_t, 0.5 * gap)
+        r = r0 * scale_t
+        y = opening.skin_y(x, lip_z) + inset
+        root_z = lip_z
+        for _ in range(2):
+            # Root the tooth in the roof or floor of the cut at this depth.
+            hit = opening.cut.ray_cast(Vector((x, y, zc)), Vector((0, 0, -sign)))[0]
+            if hit:
+                root_z = hit.z
+            # Keep the root behind the skin, which curves back sharply under the lower lip.
+            y = max(y, opening.skin_y(x, root_z) + r + 0.004)
+        base_z = root_z - sign * embed
+        base_y = max(y, opening.skin_y(x, base_z) + 0.6 * r + 0.008)
+        # Tip leans slightly toward the centre and back into the mouth.
+        tip = Vector((x - 0.15 * u * visible, y + 0.15 * visible, root_z + sign * visible))
         tmp = bmesh.new()
-        bmesh.ops.create_cone(tmp, cap_ends=True, segments=10, radius1=r, radius2=0.0008, depth=h)
-        rot = Matrix.Rotation(math.pi if upper else 0.0, 4, "X")
-        tilt = Matrix.Rotation(-xf * 0.32, 4, "Y")
-        inward = Matrix.Rotation(-0.15 if upper else 0.15, 4, "X")
-        bmesh.ops.transform(tmp, matrix=tilt @ inward @ rot, verts=tmp.verts)
-        zoff = -h * 0.34 if upper else h * 0.34
-        bmesh.ops.translate(tmp, vec=Vector((x, y, z + zoff)), verts=tmp.verts)
+        rings = []
+        for (cx, cy, cz), rr in (((x, base_y, base_z), 0.6 * r), ((x, y, root_z - sign * 0.003), r), (tip, 0.0008)):
+            rings.append([tmp.verts.new((cx + rr * math.cos(2 * math.pi * s / segs),
+                                         cy + rr * math.sin(2 * math.pi * s / segs), cz)) for s in range(segs)])
+        for ra, rb in zip(rings, rings[1:]):
+            for s in range(segs):
+                tmp.faces.new((ra[s], ra[(s + 1) % segs], rb[(s + 1) % segs], rb[s]))
+        tmp.faces.new(rings[0])
+        tmp.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
         me = bpy.data.meshes.new("t")
         tmp.to_mesh(me)
         tmp.free()
@@ -513,13 +801,11 @@ def build_eye(name, sx, material):
     for v in bm.verts:
         x, y, z = v.co
         v.co = Vector((x * r * P["eye_wide"], y * r * P["eye_depth"], z * r * P["eye_tall"]))
-    yaw = sx * math.radians(14.0)
+    yaw = sx * math.radians(P["eye_yaw"])
     bmesh.ops.rotate(bm, cent=(0, 0, 0), matrix=Matrix.Rotation(yaw, 3, "Z"), verts=bm.verts)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     ob = mesh_obj(name, bm, material)
-    ex, ez = sx * P["eye_x"], P["eye_z"]
-    sy = body_surface_point(ex, ez)
-    ob.location = (ex, sy + r * P["eye_depth"] - P["eye_proud"], ez)
+    ob.location = _eye_center(sx)
     return ob
 
 def build_stem(name, sx, material):
@@ -669,7 +955,7 @@ def build():
     img_leg_col, img_leg_nrm = make_leg_textures()
 
     m_body = mat_apple(img_apple_col, img_apple_rgh, img_apple_nrm)
-    m_eye = mat("EyeBlack", (0.001, 0.001, 0.001), 0.025, coat=0.6, spec=0.50)
+    m_eye = mat_eye()
     m_stem = mat("StemGreen", (0.145, 0.265, 0.045), 0.34, coat=0.15, spec=0.45)
     m_leg = mat_leg(img_leg_col, img_leg_nrm)
     m_tooth = mat("ToothCream", (0.76, 0.64, 0.44), 0.32, coat=0.15)
@@ -680,10 +966,12 @@ def build():
     link(root)
 
     body = build_body(m_body)
+    skin = _bvh(body)
     front_y = cut_mouth(body)
+    opening = MouthOpening(skin, _bvh(body))
     mouth = build_mouth_cavity(m_mouth, front_y)
-    teeth_u = build_teeth("Teeth_Upper", m_tooth, front_y, upper=True, count=P["tooth_count_u"])
-    jaw = build_teeth("Jaw", m_tooth, front_y, upper=False, count=P["tooth_count_l"])
+    teeth_u = build_teeth("Teeth_Upper", m_tooth, opening, upper=True, count=P["tooth_count_u"])
+    jaw = build_teeth("Jaw", m_tooth, opening, upper=False, count=P["tooth_count_l"])
     eye_l = build_eye("Eye_L", -1, m_eye)
     eye_r = build_eye("Eye_R", 1, m_eye)
     stem_l = build_stem("Stem_L", -1, m_stem)
@@ -788,7 +1076,7 @@ def build_studio_cove(material):
 
 def setup_render():
     sc = bpy.context.scene
-    sc.render.engine = "BLENDER_EEVEE_NEXT"
+    sc.render.engine = "BLENDER_EEVEE"
     sc.render.resolution_x = sc.render.resolution_y = 768
     sc.render.film_transparent = False
     sc.eevee.taa_render_samples = P["render_samples"]
@@ -828,6 +1116,9 @@ def setup_render():
     soft_light("Key",  (-2.6, -3.0, 1.0), 150, 2.2, shape="RECTANGLE", color=(1.0, 0.97, 0.94))
     soft_light("Fill", ( 2.6, -1.6, 1.2),  70, 3.2, shape="DISK", color=(0.96, 0.97, 1.0))
     soft_light("Rim",  ( 0.4,  2.8, 2.0),  90, 2.4, shape="DISK", color=(1.0, 0.98, 0.95))
+    # Small hard lights so the wet eyes pick up two bright catchlights.
+    soft_light("Catch", (-0.85, -1.55, 1.12), 55, 0.28, shape="DISK", color=(1.0, 0.99, 0.97))
+    soft_light("Catch2", (0.55, -1.35, 0.95), 22, 0.18, shape="DISK", color=(0.95, 0.97, 1.0))
     
     cam_d = bpy.data.cameras.new("Cam")
     cam_d.lens = 75
