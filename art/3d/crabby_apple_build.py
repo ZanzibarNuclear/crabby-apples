@@ -89,6 +89,9 @@ P = dict(
 
     render_samples=48,
     final_height=1.0,
+    # Rest pose is the current wide grin. Positive closed (0..1) rotates the
+    # jaw bone around the skull so the chin and lower teeth swing up.
+    jaw_close_angle=0.40,
 )
 
 # ---------------------------------------------------------------- helpers
@@ -948,6 +951,105 @@ def parent_keep(child, parent):
     child.parent = parent
     child.matrix_parent_inverse = parent.matrix_world.inverted()
 
+def _apply_world(ob):
+    """Bake world transform into mesh data so bones and verts share one space."""
+    ob.data.transform(ob.matrix_world)
+    ob.matrix_world = Matrix.Identity(4)
+
+def _bind_whole(ob, arm_ob, bone_name):
+    while ob.vertex_groups:
+        ob.vertex_groups.remove(ob.vertex_groups[0])
+    vg = ob.vertex_groups.new(name=bone_name)
+    vg.add(list(range(len(ob.data.vertices))), 1.0, "REPLACE")
+    for mod in list(ob.modifiers):
+        if mod.type == "ARMATURE":
+            ob.modifiers.remove(mod)
+    mod = ob.modifiers.new("Armature", "ARMATURE")
+    mod.object = arm_ob
+    ob.parent = arm_ob
+    ob.parent_type = "OBJECT"
+
+def _weight_body_jaw(body, center, mouth_front_y, mouth_z, s):
+    """Mandible region: lower lip (following the smile) and chin follow the jaw.
+    Upper lip, cheeks, and the rest of the apple stay on the skull."""
+    while body.vertex_groups:
+        body.vertex_groups.remove(body.vertex_groups[0])
+    g_skull = body.vertex_groups.new(name="skull")
+    g_jaw = body.vertex_groups.new(name="jaw")
+    smile = P["mouth_smile"] * s
+    mouth_w = P["mouth_w"] * s
+    blend = 0.028 * s
+    for v in body.data.vertices:
+        co = v.co
+        u = co.x / max(1e-6, mouth_w * 0.55)
+        z_split = mouth_z + smile * min(1.0, u * u) - 0.008 * s
+        w_below = smoothstep(z_split + blend, z_split - blend, co.z)
+        w_front = smoothstep(center.y + 0.04 * s, mouth_front_y + 0.03 * s, co.y)
+        wj = max(0.0, min(1.0, w_below * w_front))
+        g_jaw.add([v.index], wj, "REPLACE")
+        g_skull.add([v.index], 1.0 - wj, "REPLACE")
+
+def make_armature(center, hinge, chin):
+    """Skull at the apple centre. Jaw is a child of skull; its head (the pivot)
+    is the mandible joint on the skull, just behind the mouth."""
+    arm_data = bpy.data.armatures.new("Armature")
+    arm_ob = bpy.data.objects.new("CrabbyApple", arm_data)
+    link(arm_ob)
+    arm_ob.show_in_front = True
+    arm_ob.hide_render = True
+    bpy.context.view_layer.objects.active = arm_ob
+    arm_ob.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    skull = arm_data.edit_bones.new("skull")
+    skull.head = center
+    skull.tail = center + Vector((0.0, 0.0, 0.16))
+    skull.roll = 0.0
+    jaw = arm_data.edit_bones.new("jaw")
+    jaw.head = hinge
+    jaw.tail = chin
+    jaw.parent = skull
+    jaw.use_connect = False
+    y = (chin - hinge).normalized()
+    jaw.align_roll(Vector((1.0, 0.0, 0.0)).cross(y))
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return arm_ob
+
+def pose_jaw(arm_ob, closed):
+    """closed=0 rest (wide grin), closed=1 chin swung up to meet the upper lip."""
+    pb = arm_ob.pose.bones["jaw"]
+    pb.rotation_mode = "XYZ"
+    pb.rotation_euler = (-P["jaw_close_angle"] * closed, 0.0, 0.0)
+
+def rig_character(body, parts, mouth_front_y, mouth_z, s):
+    """parts: dict of bone_name -> list of objects that are 100% that bone."""
+    for ob in [body] + [o for group in parts.values() for o in group]:
+        if ob.parent:
+            ob.parent = None
+        _apply_world(ob)
+    bpy.context.view_layer.update()
+    center = sum((v.co for v in body.data.vertices), Vector()) / len(body.data.vertices)
+    # Jaw pivots at the skull (apple centre). Chin is the bone tail so the
+    # lower teeth ride an arc around that joint, like an animal mandible.
+    hinge = Vector((center.x, center.y, center.z))
+    chin = Vector((0.0, mouth_front_y + 0.01 * s, mouth_z - 0.11 * s))
+    arm_ob = make_armature(center, hinge, chin)
+    _weight_body_jaw(body, center, mouth_front_y, mouth_z, s)
+    for mod in list(body.modifiers):
+        if mod.type == "ARMATURE":
+            body.modifiers.remove(mod)
+    mod = body.modifiers.new("Armature", "ARMATURE")
+    mod.object = arm_ob
+    body.parent = arm_ob
+    for bone_name, obs in parts.items():
+        for ob in obs:
+            _bind_whole(ob, arm_ob, bone_name)
+    bpy.context.view_layer.update()
+    print("RIG skull", tuple(round(c, 3) for c in center),
+          "hinge", tuple(round(c, 3) for c in hinge),
+          "chin", tuple(round(c, 3) for c in chin),
+          "close_rad", round(P["jaw_close_angle"], 3))
+    return arm_ob, center
+
 # ---------------------------------------------------------------- build
 def build():
     clear_scene()
@@ -960,10 +1062,6 @@ def build():
     m_leg = mat_leg(img_leg_col, img_leg_nrm)
     m_tooth = mat("ToothCream", (0.76, 0.64, 0.44), 0.32, coat=0.15)
     m_mouth = mat("MouthDark", (0.045, 0.005, 0.008), 0.65)
-
-    root = bpy.data.objects.new("CrabbyApple", None)
-    root.empty_display_size = 0.1
-    link(root)
 
     body = build_body(m_body)
     skin = _bvh(body)
@@ -997,24 +1095,9 @@ def build():
             material=m_leg,
         ))
 
+    extras = [mouth, teeth_u, jaw, eye_l, eye_r, stem_l, stem_r] + legs
+    all_meshes = [body] + extras
     bpy.context.view_layer.update()
-    parent_keep(body, root)
-    bpy.context.view_layer.update()
-    for ob in [mouth, teeth_u, jaw, eye_l, eye_r, stem_l, stem_r] + legs:
-        parent_keep(ob, body)
-
-    # Jaw origin at hinge
-    jh = Vector((0.0, front_y + 0.03, P["mouth_z"] - P["mouth_h"]))
-    bm = bmesh.new()
-    bm.from_mesh(jaw.data)
-    bmesh.ops.translate(bm, vec=-jh, verts=bm.verts)
-    bm.to_mesh(jaw.data)
-    bm.free()
-    jaw.location = jaw.location + jh
-
-    # Normalize so feet sit cleanly on Z=0 and top reaches final_height
-    bpy.context.view_layer.update()
-    all_meshes = [body] + list(body.children)
     min_z = min((ob.matrix_world @ v.co).z for ob in all_meshes for v in ob.data.vertices)
     max_z = max((ob.matrix_world @ v.co).z for ob in all_meshes for v in ob.data.vertices)
     height = max_z - min_z
@@ -1033,16 +1116,19 @@ def build():
             nw = Vector((w.x * s, w.y * s, (w.z - min_z) * s))
             v.co = rot.inverted() @ (nw - new_orig)
         ob.matrix_world = Matrix.Translation(new_orig) @ rot.to_4x4()
-    root.location = (0, 0, 0)
-    root.scale = (1, 1, 1)
     bpy.context.view_layer.update()
-    parent_keep(body, root)
-    bpy.context.view_layer.update()
-    for ob in all_meshes:
-        if ob is not body:
-            parent_keep(ob, body)
-    bpy.context.view_layer.update()
-    return root
+
+    arm_ob, _center = rig_character(
+        body,
+        {
+            "skull": [teeth_u, mouth, eye_l, eye_r, stem_l, stem_r] + legs,
+            "jaw": [jaw],
+        },
+        mouth_front_y=front_y * s,
+        mouth_z=(P["mouth_z"] - min_z) * s,
+        s=s,
+    )
+    return arm_ob
 
 # ---------------------------------------------------------------- render
 def build_studio_cove(material):
@@ -1142,6 +1228,27 @@ def render_views(cam):
         bpy.context.scene.render.filepath = os.path.join(OUT, f"preview_{name}.png")
         bpy.ops.render.render(write_still=True)
 
+def render_mouth_poses(arm_ob, cam):
+    """Face-on stills from rest (wide grin) to fully closed."""
+    pose_dir = os.path.join(OUT, "mouth_poses")
+    os.makedirs(pose_dir, exist_ok=True)
+    sc = bpy.context.scene
+    sc.render.resolution_x = 768
+    sc.render.resolution_y = 768
+    target = Vector((0.0, -0.22, 0.56))
+    cam.location = target + Vector((0.0, -1.0, 0.10)).normalized() * 1.42
+    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+    steps = (0.0, 0.25, 0.50, 0.75, 1.0)
+    for i, closed in enumerate(steps):
+        pose_jaw(arm_ob, closed)
+        bpy.context.view_layer.update()
+        name = f"mouth_{i}_{int(round(closed * 100)):03d}.png"
+        sc.render.filepath = os.path.join(pose_dir, name)
+        bpy.ops.render.render(write_still=True)
+        print("WROTE", sc.render.filepath)
+    pose_jaw(arm_ob, 0.0)
+    bpy.context.view_layer.update()
+
 def stats():
     dg = bpy.context.evaluated_depsgraph_get()
     total = 0
@@ -1166,14 +1273,15 @@ def stats():
     print("DIMS", tuple(round(c, 3) for c in (mx - mn)))
 
 if __name__ == "__main__":
-    build()
+    arm_ob = build()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "crabby_apple.blend"))
     bpy.ops.export_scene.gltf(
         filepath=os.path.join(OUT, "crabby_apple.glb"),
         export_format="GLB",
-        export_apply=True,
+        export_apply=False,
         export_yup=True,
     )
     stats()
     cam = setup_render()
     render_views(cam)
+    render_mouth_poses(arm_ob, cam)

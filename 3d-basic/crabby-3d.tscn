@@ -1,22 +1,23 @@
 [gd_scene format=3 uid="uid://bkw3a12egjhff"]
 
 [ext_resource type="PackedScene" uid="uid://doik2n2me1mki" path="res://art/3d/crabby_apple.glb" id="1_gsxnb"]
+[ext_resource type="Script" uid="uid://beg71hcwg01xl" path="res://3d-basic/crabby_3d.gd" id="2_jaw"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_hm14n"]
-
-[sub_resource type="SpriteFrames" id="SpriteFrames_bi301"]
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_c5f7j"]
+radius = 0.37109375
+height = 0.7421875
 
 [node name="Crabby3d" type="Node3D" unique_id=1480827470]
 
 [node name="CharacterBody3D" type="CharacterBody3D" parent="." unique_id=2017114960]
+script = ExtResource("2_jaw")
+metadata/_edit_lock_ = true
 
 [node name="crabby_apple" parent="CharacterBody3D" unique_id=797093339 instance=ExtResource("1_gsxnb")]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+transform = Transform3D(-0.9716938, 0, -0.23624392, 0, 1, 0, 0.23624392, 0, -0.9716938, 0, 0, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="CharacterBody3D" unique_id=426513447]
-shape = SubResource("BoxShape3D_hm14n")
-
-[node name="AnimatedSprite3D" type="AnimatedSprite3D" parent="CharacterBody3D" unique_id=2092848160]
-sprite_frames = SubResource("SpriteFrames_bi301")
-
-[node name="Sprite3D" type="Sprite3D" parent="CharacterBody3D" unique_id=1485364299]
+transform = Transform3D(0.99855095, 0, -0.053814255, 0, 1, 0, 0.053814255, 0, 0.99855095, -0.0050449967, 0.59215784, -0.0052375197)
+visible = false
+shape = SubResource("CapsuleShape3D_c5f7j")
+debug_color = Color(0.5529412, 0.44313726, 0.8980392, 0.8509804)
