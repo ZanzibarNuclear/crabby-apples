@@ -89,9 +89,9 @@ P = dict(
 
     render_samples=48,
     final_height=1.0,
-    # Rest pose is the current wide grin. Positive closed (0..1) rotates the
-    # jaw bone around the skull so the chin and lower teeth swing up.
-    jaw_close_angle=0.40,
+    # Rest pose is the wide grin. closed=1 rotates the jaw about its local X
+    # so the chin and lower teeth swing up to meet the upper teeth.
+    jaw_close_angle=math.radians(30.0),    # hinge behind the mouth; teeth meet without tearing the grin corners
 )
 
 # ---------------------------------------------------------------- helpers
@@ -969,6 +969,19 @@ def _bind_whole(ob, arm_ob, bone_name):
     ob.parent = arm_ob
     ob.parent_type = "OBJECT"
 
+def _weight_mouth_jaw(mouth, mouth_z, s):
+    """Floor of the oral cavity follows the mandible; the roof stays on the skull."""
+    while mouth.vertex_groups:
+        mouth.vertex_groups.remove(mouth.vertex_groups[0])
+    g_skull = mouth.vertex_groups.new(name="skull")
+    g_jaw = mouth.vertex_groups.new(name="jaw")
+    blend = 0.018 * s
+    for v in mouth.data.vertices:
+        wj = smoothstep(mouth_z + blend, mouth_z - blend, v.co.z)
+        g_jaw.add([v.index], wj, "REPLACE")
+        g_skull.add([v.index], 1.0 - wj, "REPLACE")
+
+
 def _weight_body_jaw(body, center, mouth_front_y, mouth_z, s):
     """Mandible region: lower lip (following the smile) and chin follow the jaw.
     Upper lip, cheeks, and the rest of the apple stay on the skull."""
@@ -1020,34 +1033,71 @@ def pose_jaw(arm_ob, closed):
     pb.rotation_mode = "XYZ"
     pb.rotation_euler = (-P["jaw_close_angle"] * closed, 0.0, 0.0)
 
-def rig_character(body, parts, mouth_front_y, mouth_z, s):
+def _skin_to_armature(ob, arm_ob):
+    for mod in list(ob.modifiers):
+        if mod.type == "ARMATURE":
+            ob.modifiers.remove(mod)
+    mod = ob.modifiers.new("Armature", "ARMATURE")
+    mod.object = arm_ob
+    ob.parent = arm_ob
+    ob.parent_type = "OBJECT"
+
+
+def _tooth_gap_at(arm_ob, closed):
+    """min(upper tooth z) - max(lower tooth z). Positive = still open."""
+    pose_jaw(arm_ob, closed)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    jaw = bpy.data.objects["Jaw"]
+    up = bpy.data.objects["Teeth_Upper"]
+    jme = bpy.data.meshes.new_from_object(jaw.evaluated_get(dg))
+    ume = bpy.data.meshes.new_from_object(up.evaluated_get(dg))
+    jzs = [(jaw.matrix_world @ v.co).z for v in jme.vertices]
+    uzs = [(up.matrix_world @ v.co).z for v in ume.vertices]
+    gap = min(uzs) - max(jzs)
+    bpy.data.meshes.remove(jme)
+    bpy.data.meshes.remove(ume)
+    pose_jaw(arm_ob, 0.0)
+    bpy.context.view_layer.update()
+    return gap
+
+
+def report_bite(arm_ob):
+    rest_gap = _tooth_gap_at(arm_ob, 0.0)
+    shut_gap = _tooth_gap_at(arm_ob, 1.0)
+    print("BITE rest_gap", round(rest_gap, 4),
+          "closed_gap", round(shut_gap, 4),
+          "close_deg", round(math.degrees(P["jaw_close_angle"]), 2))
+
+
+def rig_character(body, parts, mouth, mouth_front_y, mouth_z, s):
     """parts: dict of bone_name -> list of objects that are 100% that bone."""
-    for ob in [body] + [o for group in parts.values() for o in group]:
+    extras = [mouth] + [o for group in parts.values() for o in group]
+    for ob in [body] + extras:
         if ob.parent:
             ob.parent = None
         _apply_world(ob)
     bpy.context.view_layer.update()
     center = sum((v.co for v in body.data.vertices), Vector()) / len(body.data.vertices)
-    # Jaw pivots at the skull (apple centre). Chin is the bone tail so the
-    # lower teeth ride an arc around that joint, like an animal mandible.
-    hinge = Vector((center.x, center.y, center.z))
+    # Mandible joint behind the lips at the opening height, not the apple centre.
+    # Chin is the bone tail so the lower teeth ride an arc around that joint.
+    hinge = Vector((center.x, mouth_front_y + 0.20 * s, mouth_z + 0.02 * s))
     chin = Vector((0.0, mouth_front_y + 0.01 * s, mouth_z - 0.11 * s))
     arm_ob = make_armature(center, hinge, chin)
     _weight_body_jaw(body, center, mouth_front_y, mouth_z, s)
-    for mod in list(body.modifiers):
-        if mod.type == "ARMATURE":
-            body.modifiers.remove(mod)
-    mod = body.modifiers.new("Armature", "ARMATURE")
-    mod.object = arm_ob
-    body.parent = arm_ob
+    _skin_to_armature(body, arm_ob)
+    _weight_mouth_jaw(mouth, mouth_z, s)
+    _skin_to_armature(mouth, arm_ob)
     for bone_name, obs in parts.items():
         for ob in obs:
             _bind_whole(ob, arm_ob, bone_name)
     bpy.context.view_layer.update()
+    report_bite(arm_ob)
     print("RIG skull", tuple(round(c, 3) for c in center),
           "hinge", tuple(round(c, 3) for c in hinge),
           "chin", tuple(round(c, 3) for c in chin),
-          "close_rad", round(P["jaw_close_angle"], 3))
+          "close_rad", round(P["jaw_close_angle"], 3),
+          "close_deg", round(math.degrees(P["jaw_close_angle"]), 2))
     return arm_ob, center
 
 # ---------------------------------------------------------------- build
@@ -1121,9 +1171,10 @@ def build():
     arm_ob, _center = rig_character(
         body,
         {
-            "skull": [teeth_u, mouth, eye_l, eye_r, stem_l, stem_r] + legs,
+            "skull": [teeth_u, eye_l, eye_r, stem_l, stem_r] + legs,
             "jaw": [jaw],
         },
+        mouth,
         mouth_front_y=front_y * s,
         mouth_z=(P["mouth_z"] - min_z) * s,
         s=s,
@@ -1282,6 +1333,10 @@ if __name__ == "__main__":
         export_yup=True,
     )
     stats()
-    cam = setup_render()
-    render_views(cam)
-    render_mouth_poses(arm_ob, cam)
+    skip_render = os.environ.get("CRABBY_SKIP_RENDER") == "1"
+    skip_previews = skip_render or os.environ.get("CRABBY_SKIP_PREVIEWS") == "1"
+    if not skip_render:
+        cam = setup_render()
+        if not skip_previews:
+            render_views(cam)
+        render_mouth_poses(arm_ob, cam)

@@ -7,7 +7,27 @@
 radius = 0.37109375
 height = 0.7421875
 
+[sub_resource type="Environment" id="Environment_mouth"]
+background_mode = 1
+background_color = Color(0.48, 0.44, 0.42, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 0.98, 0.95, 1)
+ambient_light_energy = 0.45
+
 [node name="Crabby3d" type="Node3D" unique_id=1480827470]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_mouth")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 1.2, 2.2, 2.4)
+light_energy = 1.15
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(-0.972, 0, -0.236, 0, 1, 0, 0.236, 0, -0.972, -0.36, 0.56, -1.46)
+current = true
+fov = 40.0
 
 [node name="CharacterBody3D" type="CharacterBody3D" parent="." unique_id=2017114960]
 script = ExtResource("2_jaw")
