@@ -1,45 +1,36 @@
 class_name CrabbyApple3D
 extends CharacterBody3D
 
-# Jaw chomp + four-leg crab scurry + ledge pace.
+# Jaw chomp + crab-horse hybrid gait + ledge pace.
 #
-# Rest pose is the wide grin. A "skull" bone sits at the apple centre.
-# "jaw" is a child of skull; its pivot is behind the mouth at opening height.
-# Lower teeth are skinned to jaw, so they travel on an arc around that pivot.
-# Closing is extra rotation around the jaw bone's local X (left-right).
+# Crabs walk sideways, horses walk forward. A crabby apple walks at 45° to
+# its body: the face is halfway between the travel axis and the camera.
+# Changing direction is a 90° yaw, which swaps which front leg leads.
 #
-# Each leg is a hip → knee → ankle chain parented to skull. Vertex groups
-# bind the mesh to those bones so joints actually bend. The scurry is a
-# four-phase gait: two legs are always in stance (on the ground) while the
-# other two swing (lift, reach forward, touch down).
-#
-# On a ledge the apple paces end to end, then turns 180° and walks back.
-# Stance foot tips are held on the walk surface. Chew and wriggle keep running.
-#
-# Node after import: CharacterBody3D / crabby_apple / CrabbyApple / Skeleton3D.
-# Pose bones; do not rotate the Jaw or Leg mesh objects.
+# At 45°, one front leg sits on the travel line (in front), the opposing
+# back leg sits on the travel line (in back), and the other two sit at the
+# sides. Walking +X: FL lead, BR trail. Walking -X: FR lead, BL trail.
 #
 # Godot 4 bone pose is absolute (not rest-relative). Compose onto rest.
+# No AnimationPlayer clip — _process poses Skeleton3D bones each frame.
 
 @export var chomp_degrees := 30.0
 @export var chomp_hz := 1.2
 @export var scurry_hz := 1.7
-@export var scurry_lift_deg := 22.0
-@export var scurry_reach_deg := 20.0
-@export var scurry_knee_deg := 28.0
+@export var scurry_lift_deg := 20.0
+@export var scurry_reach_deg := 18.0
+@export var scurry_knee_deg := 26.0
 @export var scurry_ankle_deg := 12.0
+@export var lead_bias_deg := 14.0
+@export var trail_bias_deg := 12.0
+@export var side_splay_deg := 16.0
 @export var pace := true
 @export var walk_speed := 0.72
-@export var turn_seconds := 0.55
+@export var turn_seconds := 0.5
 @export var foot_drop := 0.128
 @export var ledge_top_y := 0.0
 
-const _LEG_PHASES := [
-	["FL", 0.00],
-	["FR", 0.50],
-	["BL", 0.25],
-	["BR", 0.75],
-]
+const _ALL_LEGS := ["FL", "FR", "BL", "BR"]
 
 var _skel: Skeleton3D
 var _jaw_idx := -1
@@ -72,8 +63,7 @@ func _ready() -> void:
 	_skel.reset_bone_pose(_jaw_idx)
 	_jaw_rest = _skel.get_bone_rest(_jaw_idx).basis.get_rotation_quaternion()
 	print("Jaw bone ", _jaw_idx, " at ", _skel.get_path(), " rest=", _skel.get_bone_rest(_jaw_idx))
-	for row in _LEG_PHASES:
-		var prefix: String = row[0]
+	for prefix in _ALL_LEGS:
 		for joint in ["hip", "knee", "ankle"]:
 			var name := "%s_%s" % [prefix, joint]
 			var idx := _skel.find_bone(name)
@@ -97,12 +87,38 @@ func configure_ledge(min_x: float, max_x: float, z: float) -> void:
 	_turning = false
 	rotation.y = _yaw_for(_walk_sign)
 	position = Vector3(min_x, ledge_top_y, z)
-	print("PACE ledge x=", min_x, "..", max_x, " z=", z)
+	print("PACE ledge x=", min_x, "..", max_x, " z=", z, " yaw=", rotation.y)
 
 
 func _yaw_for(sign: float) -> float:
-	# Mesh faces CharacterBody -Z (instance is yawed 180°). -PI/2 looks +X.
-	return -PI * 0.5 if sign > 0.0 else PI * 0.5
+	# Mesh faces CharacterBody -Z (instance is yawed 180°).
+	# -PI/2 looks +X, 0 looks -Z (camera). -PI/4 is 45° toward travel +X.
+	# +PI/4 is 45° toward travel -X. Switching them is a 90° turn.
+	return -PI * 0.25 if sign > 0.0 else PI * 0.25
+
+
+func face_dir() -> Vector3:
+	# Mesh faces CharacterBody -Z (the instance is yawed 180°).
+	return -global_transform.basis.z
+
+
+func _roles() -> Dictionary:
+	# Measured at 45°: walking +X puts FL on the travel line in front and BR
+	# in back. A 90° turn to walk -X swaps in FR / BL.
+	if _walk_sign > 0.0:
+		return {"lead": "FL", "trail": "BR", "side_a": "FR", "side_b": "BL"}
+	return {"lead": "FR", "trail": "BL", "side_a": "FL", "side_b": "BR"}
+
+
+func _phase_of(prefix: String) -> float:
+	var r := _roles()
+	if prefix == r["lead"]:
+		return 0.00
+	if prefix == r["trail"]:
+		return 0.50
+	if prefix == r["side_a"]:
+		return 0.25
+	return 0.75
 
 
 func _find_skeleton(n: Node) -> Skeleton3D:
@@ -126,8 +142,6 @@ func set_jaw_closed(closed: float) -> void:
 	if _skel == null or _jaw_idx < 0:
 		return
 	closed = clampf(closed, 0.0, 1.0)
-	# Same axis as Blender: extra rotation around the jaw bone's local X.
-	# Sign matches the build script (close angle is negative).
 	var angle := -deg_to_rad(chomp_degrees) * closed
 	_skel.set_bone_pose_rotation(_jaw_idx, _jaw_rest * Quaternion(Vector3.RIGHT, angle))
 
@@ -142,8 +156,7 @@ func _pose_leg_joint(name: String, extra: Quaternion) -> void:
 
 func _scurry_cycle(u: float) -> Vector4:
 	# x = lift, y = reach, z = knee, w = ankle.
-	# Stance 0–0.5: foot planted, reach forward → back (travel).
-	# Swing 0.5–1: lift, extra knee/ankle flex, reach back → forward.
+	# Stance 0–0.5: planted, reach forward → back. Swing 0.5–1: lift and reach.
 	u = fposmod(u, 1.0)
 	var lift_m := deg_to_rad(scurry_lift_deg)
 	var reach_m := deg_to_rad(scurry_reach_deg)
@@ -157,22 +170,34 @@ func _scurry_cycle(u: float) -> Vector4:
 	return Vector4(lift_m * swing, reach_m * (1.0 - 2.0 * t), knee_m * swing, ank_m * swing)
 
 
-func pose_scurry(t: float) -> void:
+func pose_gait(t: float) -> void:
 	if _skel == null:
 		return
-	for row in _LEG_PHASES:
-		var prefix: String = row[0]
-		var phase: float = row[1]
-		var c := _scurry_cycle(t * scurry_hz + phase)
+	var r := _roles()
+	var lead_b := -deg_to_rad(lead_bias_deg)
+	var trail_b := deg_to_rad(trail_bias_deg)
+	var splay := deg_to_rad(side_splay_deg)
+	for prefix in _ALL_LEGS:
+		var c := _scurry_cycle(t * scurry_hz + _phase_of(prefix))
 		var lift: float = c.x
 		var reach: float = c.y
 		var knee: float = c.z
 		var ank: float = c.w
-		# Match Blender XYZ: hip (reach, 0, lift), knee (knee, 0, 0), ankle (-ank, 0, 0).
-		# Local +Z is Vector3(0, 0, 1), not Vector3.FORWARD (which is -Z).
+		var splay_z := 0.0
+		if prefix == r["lead"]:
+			reach += lead_b
+		elif prefix == r["trail"]:
+			reach += trail_b
+		elif prefix == r["side_a"]:
+			splay_z = -splay if prefix.ends_with("L") else splay
+			reach *= 0.45
+		else:
+			splay_z = -splay if prefix.ends_with("L") else splay
+			reach *= 0.45
+		# Hip: reach around local X, lift/splay around local +Z.
 		_pose_leg_joint(
 			"%s_hip" % prefix,
-			Quaternion(Vector3.RIGHT, reach) * Quaternion(Vector3(0.0, 0.0, 1.0), lift)
+			Quaternion(Vector3.RIGHT, reach) * Quaternion(Vector3(0.0, 0.0, 1.0), lift + splay_z)
 		)
 		_pose_leg_joint("%s_knee" % prefix, Quaternion(Vector3.RIGHT, knee))
 		_pose_leg_joint("%s_ankle" % prefix, Quaternion(Vector3.RIGHT, -ank))
@@ -198,10 +223,8 @@ func _pin_feet_to_ledge() -> void:
 
 func _stance_prefixes() -> Array[String]:
 	var out: Array[String] = []
-	for row in _LEG_PHASES:
-		var prefix: String = row[0]
-		var phase: float = row[1]
-		if fposmod(_t * scurry_hz + phase, 1.0) < 0.5:
+	for prefix in _ALL_LEGS:
+		if fposmod(_t * scurry_hz + _phase_of(prefix), 1.0) < 0.5:
 			out.append(prefix)
 	return out
 
@@ -209,8 +232,6 @@ func _stance_prefixes() -> Array[String]:
 func _pace_on_ledge(delta: float) -> void:
 	if _skel == null:
 		return
-	# Face along the ledge and glide. Stance tips stay on the walk surface;
-	# the body is clamped to the brick so a wriggle cannot slide off.
 	global_position.x += _walk_sign * walk_speed * delta
 	global_position.z = _ledge_z
 	_pin_feet_to_ledge()
@@ -247,10 +268,9 @@ func _process(delta: float) -> void:
 	if _skel == null or _jaw_idx < 0:
 		return
 	_t += delta
-	# 0 at rest (wide open), 1 at fully closed. Cosine so t=0 is the grin.
 	var closed := 0.5 * (1.0 - cos(_t * TAU * chomp_hz))
 	set_jaw_closed(closed)
-	pose_scurry(_t)
+	pose_gait(_t)
 	if _skel:
 		_skel.force_update_all_bone_transforms()
 	if not pace:

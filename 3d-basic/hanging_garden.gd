@@ -1,20 +1,26 @@
 class_name CrabbyGarden3D
 extends Node3D
 
-# One hanging-garden ledge: ten bricks long, one apple wide.
-# The apple paces the walk surface while chew and scurry keep running.
+# One hanging-garden ledge: ten bricks long, one apple wide (a 45° crab-horse
+# stance needs a little extra across). The apple paces end to end.
+# Camera and key light stay in front of the face.
 
 const COLUMNS := 10
-const APPLE_WIDTH := 0.96
+const APPLE_WIDTH := 1.16
 const BODY_HEIGHT := 0.56
 const GROUT := 0.024
 
 @export var follow_camera := true
-@export var cam_offset := Vector3(0.0, 2.05, -7.2)
-@export var cam_look := Vector3(0.0, 0.32, 0.0)
+@export var cam_distance := 4.6
+@export var cam_height := 1.28
+@export var cam_look_y := 0.40
 
 @onready var _apple: CrabbyApple3D = $CharacterBody3D
 @onready var _cam: Camera3D = $Camera3D
+@onready var _sun: DirectionalLight3D = $DirectionalLight3D
+
+var _fill: OmniLight3D
+var _rim: OmniLight3D
 
 
 func _ready() -> void:
@@ -23,21 +29,53 @@ func _ready() -> void:
 	var cell := APPLE_WIDTH
 	_build_ledge(cell, width, thickness)
 	var half := cell * float(COLUMNS) * 0.5
-	var margin := 0.62
+	var margin := 0.70
 	_apple.configure_ledge(-half + margin, half - margin, 0.0)
+	_fill = OmniLight3D.new()
+	_fill.name = "FaceFill"
+	_fill.light_color = Color(1.0, 0.96, 0.90)
+	_fill.light_energy = 1.35
+	_fill.omni_range = 7.0
+	_fill.shadow_enabled = false
+	add_child(_fill)
+	_rim = OmniLight3D.new()
+	_rim.name = "Rim"
+	_rim.light_color = Color(0.85, 0.90, 1.0)
+	_rim.light_energy = 0.55
+	_rim.omni_range = 6.0
+	add_child(_rim)
+	if _sun:
+		_sun.light_energy = 1.25
+		_sun.light_color = Color(1.0, 0.97, 0.92)
+		_sun.shadow_enabled = true
 	if _cam:
 		_cam.current = true
-		_cam.fov = 48.0
+		_cam.fov = 40.0
+	_frame_face()
 
 
 func _process(_delta: float) -> void:
 	if not follow_camera or _cam == null or _apple == null:
 		return
-	var target: Vector3 = _apple.global_position
-	# Bias toward the terrace centre so the ten bricks stay in frame at the ends.
-	var cam_x := lerpf(target.x, 0.0, 0.28)
-	_cam.global_position = Vector3(cam_x + cam_offset.x, target.y + cam_offset.y, cam_offset.z)
-	_cam.look_at(target + cam_look, Vector3.UP)
+	_frame_face()
+
+
+func _frame_face() -> void:
+	var origin: Vector3 = _apple.global_position
+	var face: Vector3 = _apple.face_dir()
+	if face.length_squared() < 1e-6:
+		face = Vector3(0, 0, -1)
+	face = face.normalized()
+	var look := origin + Vector3(0.0, cam_look_y, 0.0)
+	_cam.global_position = origin + face * cam_distance + Vector3(0.0, cam_height, 0.0)
+	_cam.look_at(look, Vector3.UP)
+	if _sun:
+		var key_from := origin + face * 2.8 + Vector3(0.0, 2.5, 0.0) + _apple.global_transform.basis.x * 1.3
+		_sun.look_at_from_position(key_from, look, Vector3.UP)
+	if _fill:
+		_fill.global_position = origin + face * 2.1 + Vector3(0.0, 0.85, 0.0)
+	if _rim:
+		_rim.global_position = origin - face * 2.4 + Vector3(0.0, 1.6, 0.0)
 
 
 func _build_ledge(cell: float, width: float, thickness: float) -> void:
@@ -61,7 +99,6 @@ func _build_ledge(cell: float, width: float, thickness: float) -> void:
 		var x := -half_span + cell * (float(i) + 0.5)
 		mesh_i.position = Vector3(x, -thickness * 0.5, 0.0)
 		root.add_child(mesh_i)
-	# Front fascia so the slab thickness reads as a hanging terrace.
 	var fascia := MeshInstance3D.new()
 	var fascia_box := BoxMesh.new()
 	fascia_box.size = Vector3(cell * float(COLUMNS) + 0.04, thickness + 0.02, 0.06)
