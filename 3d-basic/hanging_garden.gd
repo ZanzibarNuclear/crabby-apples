@@ -2,8 +2,8 @@ class_name CrabbyGarden3D
 extends Node3D
 
 # One hanging-garden ledge: ten bricks long, one apple wide (a 45° crab-horse
-# stance needs a little extra across). The apple paces end to end.
-# Camera and key light stay in front of the face.
+# stance needs a little extra across). The apple drops in, then paces end to
+# end. Camera and key light stay in front of the face.
 
 const COLUMNS := 10
 const APPLE_WIDTH := 1.16
@@ -15,6 +15,8 @@ const GROUT := 0.024
 @export var cam_height := 1.28
 @export var cam_look_y := 0.40
 @export var cam_smooth := 5.5
+@export var drop_in := true
+@export var drop_height := 4.2
 
 @onready var _apple: CrabbyApple3D = $CharacterBody3D
 @onready var _cam: Camera3D = $Camera3D
@@ -36,6 +38,8 @@ func _ready() -> void:
 	var half := cell * float(COLUMNS) * 0.5
 	var margin := 0.70
 	_apple.configure_ledge(-half + margin, half - margin, 0.0)
+	if drop_in:
+		_apple.begin_drop(drop_height)
 	_fill = OmniLight3D.new()
 	_fill.name = "FaceFill"
 	_fill.light_color = Color(1.0, 0.96, 0.90)
@@ -83,8 +87,14 @@ func _frame_face(delta: float = 1.0) -> void:
 	_cam_face = _cam_face.lerp(face, k)
 	if _cam_face.length_squared() > 1e-6:
 		_cam_face = _cam_face.normalized()
-	var look := _cam_origin + Vector3(0.0, cam_look_y, 0.0)
-	var desired := _cam_origin + _cam_face * cam_distance + Vector3(0.0, cam_height, 0.0)
+	var look_y := cam_look_y
+	var dist := cam_distance
+	if _apple.is_airborne():
+		# Pull back and look a little down so the ledge is in the shot.
+		look_y = cam_look_y - 0.55
+		dist = cam_distance + 1.7
+	var look := _cam_origin + Vector3(0.0, look_y, 0.0)
+	var desired := _cam_origin + _cam_face * dist + Vector3(0.0, cam_height, 0.0)
 	if not _cam_pos.length_squared() > 0.0:
 		_cam_pos = desired
 	_cam_pos = _cam_pos.lerp(desired, k)

@@ -15,6 +15,9 @@ extends CharacterBody3D
 # (bounce / pitch / roll) from that gait; the camera follows a terrace
 # point so the view does not shake. Pace is stop-and-go at mixed speeds.
 #
+# First-pass fall: spawn in the air, gravity, legs flail the same kick out of
+# phase. Land on the ledge and then walk. No splat guts yet.
+#
 # Godot 4 bone pose is absolute. Compose rest * extra.
 
 @export var chomp_degrees := 30.0
@@ -27,6 +30,13 @@ extends CharacterBody3D
 @export var bounce_amp := 0.024
 @export var jostle_pitch_deg := 5.5
 @export var jostle_roll_deg := 4.0
+@export var flail_hz := 2.35
+@export var flail_reach_deg := 30.0
+@export var flail_lift_deg := 34.0
+@export var flail_knee_deg := 42.0
+@export var flail_ankle_deg := 16.0
+@export var gravity := 11.0
+@export var land_settle_s := 0.32
 @export var pace := true
 @export var walk_speed := 0.72
 @export var turn_seconds := 0.5
@@ -63,6 +73,13 @@ var _beat_t := 0.0
 var _bounce_y := 0.0
 var _jostle_pitch := 0.0
 var _jostle_roll := 0.0
+var _airborne := false
+var _vel_y := 0.0
+var _flail_t := 0.0
+var _flail_phase: Dictionary = {}
+var _flail_hz_mul: Dictionary = {}
+var _settling := false
+var _settle_t := 0.0
 
 # Irregular threatening pace: creep, stare, lunge, hitch, walk, pause, burst, slow.
 const _BEAT_SPEED := [0.40, 0.0, 1.42, 0.0, 0.86, 0.0, 1.28, 0.46]
@@ -109,6 +126,15 @@ func _ready() -> void:
 		var bone_y := (_skel.global_transform * _skel.get_bone_global_pose(hip_i)).basis.y.normalized()
 		print("Leg ", prefix, " hip", hip_p, " len", snappedf(_len_1[prefix], 0.001), "+", snappedf(_len_2[prefix], 0.001),
 				" y_dot_along=", snappedf(bone_y.dot(along), 0.001))
+	# Same flail on every leg; phases and rates are a bit uneven on purpose.
+	_flail_phase["FL"] = 0.04
+	_flail_phase["FR"] = 0.37
+	_flail_phase["BL"] = 0.62
+	_flail_phase["BR"] = 0.83
+	_flail_hz_mul["FL"] = 1.00
+	_flail_hz_mul["FR"] = 1.08
+	_flail_hz_mul["BL"] = 0.93
+	_flail_hz_mul["BR"] = 1.14
 	collision_layer = 0
 	collision_mask = 0
 	motion_mode = MOTION_MODE_FLOATING
@@ -128,6 +154,28 @@ func configure_ledge(min_x: float, max_x: float, z: float) -> void:
 	rotation = Vector3(0.0, _heading_yaw, 0.0)
 	position = Vector3(min_x, ledge_top_y, z)
 	print("PACE ledge x=", min_x, "..", max_x, " z=", z, " yaw=", _heading_yaw)
+
+
+func begin_drop(height: float) -> void:
+	_airborne = true
+	_settling = false
+	_settle_t = 0.0
+	_vel_y = 0.15
+	_flail_t = 0.0
+	_speed_mul = 0.0
+	_speed_target = 0.0
+	var x := 0.5 * (_ledge_min_x + _ledge_max_x)
+	global_position = Vector3(x, ledge_top_y + height, _ledge_z)
+	rotation = Vector3(0.0, _heading_yaw, 0.0)
+	print("FALL start y=", global_position.y, " x=", x, " height=", height)
+
+
+func is_airborne() -> bool:
+	return _airborne
+
+
+func is_settling() -> bool:
+	return _settling
 
 
 func _yaw_for(sign: float) -> float:
@@ -366,8 +414,10 @@ func planted_count() -> int:
 
 
 func follow_point() -> Vector3:
-	# Kinematic point for the camera: walk X, terrace height, brick centre.
-	# Ignores bounce and pitch so footsteps do not shake the view.
+	# In the air, follow the fruit. On the ledge, ignore foot-bounce so the
+	# camera does not shake with the gait.
+	if _airborne:
+		return Vector3(global_position.x, global_position.y, _ledge_z)
 	return Vector3(global_position.x, ledge_top_y, _ledge_z)
 
 
@@ -437,22 +487,102 @@ func _step_turn(delta: float) -> void:
 		_speed_target = float(_BEAT_SPEED[0])
 
 
+func pose_flail(t: float) -> void:
+	# Same kick on every leg: hip reach+lift, knee pump, ankle flick.
+	# Phases and rates differ so they do not march in lockstep.
+	if _skel == null:
+		return
+	for prefix in _ALL_LEGS:
+		var phase: float = float(_flail_phase.get(prefix, 0.0))
+		var hz_mul: float = float(_flail_hz_mul.get(prefix, 1.0))
+		var phi := (t * flail_hz * hz_mul + phase) * TAU
+		var reach := deg_to_rad(flail_reach_deg) * sin(phi)
+		var lift := deg_to_rad(flail_lift_deg) * cos(phi)
+		var knee := deg_to_rad(flail_knee_deg) * (0.48 + 0.52 * sin(phi + 0.85))
+		var ank := deg_to_rad(flail_ankle_deg) * sin(phi + 0.45)
+		var hip_n := "%s_hip" % prefix
+		var kn_n := "%s_knee" % prefix
+		var an_n := "%s_ankle" % prefix
+		if not _leg_idx.has(hip_n):
+			continue
+		var hip_i: int = _leg_idx[hip_n]
+		var kn_i: int = _leg_idx[kn_n]
+		var an_i: int = _leg_idx[an_n]
+		var extra_hip := Quaternion(Vector3.RIGHT, reach) * Quaternion(Vector3.FORWARD, lift)
+		_skel.set_bone_pose_rotation(hip_i, _leg_rest[hip_n] * extra_hip)
+		_skel.set_bone_pose_rotation(kn_i, _leg_rest[kn_n] * Quaternion(Vector3.RIGHT, knee))
+		_skel.set_bone_pose_rotation(an_i, _leg_rest[an_n] * Quaternion(Vector3.RIGHT, -ank))
+
+
+func _fall_in_air(delta: float) -> void:
+	_vel_y -= gravity * delta
+	global_position.y += _vel_y * delta
+	_flail_t += delta
+	var dive := clampf(-_vel_y / 9.5, 0.0, 1.0)
+	rotation = Vector3(deg_to_rad(10.0) * dive, _heading_yaw, 0.0)
+	if global_position.y <= ledge_top_y:
+		_land()
+
+
+func _land() -> void:
+	_airborne = false
+	_settling = true
+	_settle_t = 0.0
+	_vel_y = 0.0
+	_speed_mul = 0.0
+	_speed_target = 0.0
+	global_position.y = ledge_top_y
+	_bounce_y = 0.0
+	_jostle_pitch = 0.0
+	_jostle_roll = 0.0
+	rotation = Vector3(0.0, _heading_yaw, 0.0)
+	print("LAND y=", global_position.y, " x=", snappedf(global_position.x, 0.001),
+			" after t=", snappedf(_t, 0.01))
+
+
+func _step_settle(delta: float) -> void:
+	_settle_t += delta
+	_speed_mul = 0.0
+	_jostle_pitch = 0.0
+	_jostle_roll = 0.0
+	_bounce_y = 0.0
+	rotation = Vector3(0.0, _heading_yaw, 0.0)
+	global_position.y = ledge_top_y
+	if _settle_t >= land_settle_s:
+		_settling = false
+		_beat_i = 0
+		_beat_t = 0.0
+		_speed_target = float(_BEAT_SPEED[0])
+		_gait_t = 0.0
+		print("WALK after land")
+
+
 func _process(delta: float) -> void:
 	if _skel == null or _jaw_idx < 0:
 		return
 	_t += delta
-	var closed := 0.5 * (1.0 - cos(_t * TAU * chomp_hz))
+	var chomp := chomp_hz * (1.55 if _airborne else 1.0)
+	var closed := 0.5 * (1.0 - cos(_t * TAU * chomp))
 	set_jaw_closed(closed)
-	if pace:
-		if _turning:
-			_step_turn(delta)
-		else:
-			_pace_on_ledge(delta)
-		if _speed_mul > 0.05:
-			_gait_t += delta * _speed_mul
-		_update_jostle()
-		_apply_heading_and_jostle()
+	if _airborne:
+		_fall_in_air(delta)
+	if _airborne:
+		pose_flail(_flail_t)
+	elif _settling:
+		_step_settle(delta)
+		pose_gait(_gait_t)
 		_center_on_ledge()
-	pose_gait(_gait_t)
+	else:
+		if pace:
+			if _turning:
+				_step_turn(delta)
+			else:
+				_pace_on_ledge(delta)
+			if _speed_mul > 0.05:
+				_gait_t += delta * _speed_mul
+			_update_jostle()
+			_apply_heading_and_jostle()
+			_center_on_ledge()
+		pose_gait(_gait_t)
 	if _skel:
 		_skel.force_update_all_bone_transforms()
