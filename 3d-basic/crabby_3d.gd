@@ -11,7 +11,9 @@ extends CharacterBody3D
 # (push back, lift, retract, settle). Both side legs use the front circle
 # (reach toward travel, then push back); mirrored laterals so the two side
 # circles run opposite relative to the body. Stance is the bottom half of
-# the cycle so at least one foot is always planted.
+# the cycle so at least one foot is always planted. The body jostles
+# (bounce / pitch / roll) from that gait; the camera follows a terrace
+# point so the view does not shake. Pace is stop-and-go at mixed speeds.
 #
 # Godot 4 bone pose is absolute. Compose rest * extra.
 
@@ -22,6 +24,9 @@ extends CharacterBody3D
 @export var stride_lift := 0.09
 @export var lift_flex := 0.20
 @export var side_sweep := 0.055
+@export var bounce_amp := 0.024
+@export var jostle_pitch_deg := 5.5
+@export var jostle_roll_deg := 4.0
 @export var pace := true
 @export var walk_speed := 0.72
 @export var turn_seconds := 0.5
@@ -41,6 +46,7 @@ var _rest_ank_char: Dictionary = {}
 var _len_1: Dictionary = {}
 var _len_2: Dictionary = {}
 var _t := 0.0
+var _gait_t := 0.0
 var _ledge_min_x := -4.0
 var _ledge_max_x := 4.0
 var _ledge_z := 0.0
@@ -49,6 +55,18 @@ var _turning := false
 var _turn_t := 0.0
 var _yaw_from := 0.0
 var _yaw_to := 0.0
+var _heading_yaw := 0.0
+var _speed_mul := 0.9
+var _speed_target := 0.9
+var _beat_i := 0
+var _beat_t := 0.0
+var _bounce_y := 0.0
+var _jostle_pitch := 0.0
+var _jostle_roll := 0.0
+
+# Irregular threatening pace: creep, stare, lunge, hitch, walk, pause, burst, slow.
+const _BEAT_SPEED := [0.40, 0.0, 1.42, 0.0, 0.86, 0.0, 1.28, 0.46]
+const _BEAT_DUR := [1.55, 0.52, 0.72, 0.26, 1.70, 0.78, 0.88, 1.18]
 
 
 func _ready() -> void:
@@ -102,9 +120,14 @@ func configure_ledge(min_x: float, max_x: float, z: float) -> void:
 	_ledge_z = z
 	_walk_sign = 1.0
 	_turning = false
-	rotation.y = _yaw_for(_walk_sign)
+	_heading_yaw = _yaw_for(_walk_sign)
+	_speed_mul = float(_BEAT_SPEED[0])
+	_speed_target = _speed_mul
+	_beat_i = 0
+	_beat_t = 0.0
+	rotation = Vector3(0.0, _heading_yaw, 0.0)
 	position = Vector3(min_x, ledge_top_y, z)
-	print("PACE ledge x=", min_x, "..", max_x, " z=", z, " yaw=", rotation.y)
+	print("PACE ledge x=", min_x, "..", max_x, " z=", z, " yaw=", _heading_yaw)
 
 
 func _yaw_for(sign: float) -> float:
@@ -112,7 +135,8 @@ func _yaw_for(sign: float) -> float:
 
 
 func face_dir() -> Vector3:
-	return -global_transform.basis.z
+	# Heading only — gait jostle must not yank the follow camera.
+	return Vector3(-sin(_heading_yaw), 0.0, -cos(_heading_yaw))
 
 
 func _roles() -> Dictionary:
@@ -243,13 +267,27 @@ func _is_side(prefix: String) -> bool:
 	return prefix == str(r["side_a"]) or prefix == str(r["side_b"])
 
 
+func _heading_xform() -> Transform3D:
+	var origin := Vector3(global_position.x, ledge_top_y, global_position.z)
+	return Transform3D(Basis.from_euler(Vector3(0.0, _heading_yaw, 0.0)), origin)
+
+
+func _heading_to_global(local: Vector3) -> Vector3:
+	return _heading_xform() * local
+
+
+func _gait_drive() -> float:
+	return smoothstep(0.04, 0.38, absf(_speed_mul))
+
+
 func _foot_target(prefix: String, u: float) -> Vector3:
 	# D-shaped cycle in travel space, independent of rest orientation.
 	# phi 0: start of lift at the back; pi/2: peak; pi: settle in front;
 	# 3pi/2: mid pull/push on the ground. Trail is the same wheel 180° later.
+	# Foot targets stay on the terrace; the body jostles above them.
 	var phi := _gait_phi(prefix, u)
 	var hip: Vector3 = to_global(_rest_hip_char[prefix])
-	var rest: Vector3 = to_global(_rest_ank_char[prefix])
+	var rest: Vector3 = _heading_to_global(_rest_ank_char[prefix])
 	var travel := Vector3(_walk_sign, 0.0, 0.0)
 	var along := -stride_len * cos(phi)
 	var height := stride_lift * maxf(0.0, sin(phi))
@@ -262,18 +300,20 @@ func _foot_target(prefix: String, u: float) -> Vector3:
 		along *= 0.9
 	elif prefix == str(_roles()["lead"]):
 		along *= 1.08
-	var target := rest + travel * along + Vector3.UP * height + Vector3(0.0, 0.0, lateral)
+	var cycled := rest + travel * along + Vector3.UP * height + Vector3(0.0, 0.0, lateral)
 	if height <= 0.001:
-		target.y = rest.y
+		cycled.y = rest.y
+	var drive := _gait_drive()
+	var target: Vector3 = rest.lerp(cycled, drive)
 	var to_t := target - hip
 	var d := to_t.length()
 	var l1: float = _len_1[prefix]
 	var l2: float = _len_2[prefix]
-	var maxd: float = (l1 + l2) * (1.0 - lift_flex if height > 0.001 else 0.98)
+	var maxd: float = (l1 + l2) * (1.0 - lift_flex if height > 0.001 and drive > 0.5 else 0.98)
 	var mind: float = absf(l1 - l2) + 0.02
 	if d > 1e-5:
 		target = hip + to_t * (clampf(d, mind, maxd) / d)
-	if height <= 0.001:
+	if height <= 0.001 or drive < 0.2:
 		target.y = rest.y
 	target.z = clampf(target.z, _ledge_z - 0.50, _ledge_z + 0.50)
 	return target
@@ -286,35 +326,22 @@ func pose_gait(t: float) -> void:
 		var u := fposmod(t * scurry_hz + _phase_of(prefix), 1.0)
 		_ik_leg(prefix, _foot_target(prefix, u))
 	_skel.force_update_all_bone_transforms()
+	var drive := _gait_drive()
 	for prefix in _ALL_LEGS:
 		var u := fposmod(t * scurry_hz + _phase_of(prefix), 1.0)
 		var phi := _gait_phi(prefix, u)
-		var pitch := deg_to_rad(26.0) * sin(phi)
+		var pitch := deg_to_rad(26.0) * sin(phi) * drive
 		var ank_i: int = _leg_idx["%s_ankle" % prefix]
 		var rest_ank_q: Quaternion = _leg_rest["%s_ankle" % prefix]
 		_skel.set_bone_pose_rotation(ank_i, rest_ank_q * Quaternion(Vector3.RIGHT, -pitch))
 
 
-func _pin_feet_to_ledge() -> void:
-	# Stance targets already sit at rest height. Only ease a large error so
-	# a step cannot yank the body (and the camera) up and down.
-	var planted := _stance_prefixes()
-	if planted.is_empty():
-		return
-	var min_tip := 1.0e9
-	for prefix in planted:
-		min_tip = minf(min_tip, _ankle_world(prefix).y - foot_drop)
-	var err := ledge_top_y - min_tip
-	if absf(err) > 0.03:
-		global_position.y += err * 0.12
-
-
 func _center_on_ledge() -> void:
-	# Rest-footprint centre-line. Live ankle bounds used to slide Z every step.
+	# Rest-footprint centre-line in heading space (ignore bounce/pitch).
 	var zmin := 1.0e9
 	var zmax := -1.0e9
 	for prefix in _ALL_LEGS:
-		var z := to_global(_rest_ank_char[prefix]).z
+		var z := _heading_to_global(_rest_ank_char[prefix]).z
 		zmin = minf(zmin, z)
 		zmax = maxf(zmax, z)
 	if zmin < zmax:
@@ -323,8 +350,12 @@ func _center_on_ledge() -> void:
 
 func _stance_prefixes() -> Array[String]:
 	var out: Array[String] = []
+	if _gait_drive() < 0.2:
+		for prefix in _ALL_LEGS:
+			out.append(prefix)
+		return out
 	for prefix in _ALL_LEGS:
-		var u := fposmod(_t * scurry_hz + _phase_of(prefix), 1.0)
+		var u := fposmod(_gait_t * scurry_hz + _phase_of(prefix), 1.0)
 		if sin(_gait_phi(prefix, u)) <= 0.0:
 			out.append(prefix)
 	return out
@@ -336,15 +367,44 @@ func planted_count() -> int:
 
 func follow_point() -> Vector3:
 	# Kinematic point for the camera: walk X, terrace height, brick centre.
+	# Ignores bounce and pitch so footsteps do not shake the view.
 	return Vector3(global_position.x, ledge_top_y, _ledge_z)
+
+
+func _advance_beats(delta: float) -> void:
+	_beat_t += delta
+	var dur: float = float(_BEAT_DUR[_beat_i])
+	if _beat_t >= dur:
+		_beat_t = 0.0
+		_beat_i = (_beat_i + 1) % _BEAT_SPEED.size()
+		print("PACE beat=", _beat_i, " speed=", _BEAT_SPEED[_beat_i], " dur=", _BEAT_DUR[_beat_i])
+	_speed_target = float(_BEAT_SPEED[_beat_i])
+	var remain := absf((_ledge_max_x if _walk_sign > 0.0 else _ledge_min_x) - global_position.x)
+	if _speed_target < 0.05 and remain < 0.70:
+		_speed_target = 0.75
+	var rate := 10.0 if _speed_target > _speed_mul + 0.05 else 6.5
+	_speed_mul = lerpf(_speed_mul, _speed_target, 1.0 - exp(-rate * delta))
+
+
+func _update_jostle() -> void:
+	var drive := _gait_drive()
+	var u := fposmod(_gait_t * scurry_hz, 1.0)
+	# Down at each plant (twice per cycle). Pitch follows the lead reach.
+	_bounce_y = -bounce_amp * 0.5 * (1.0 + cos(u * TAU * 2.0)) * drive
+	_jostle_pitch = deg_to_rad(jostle_pitch_deg) * sin(u * TAU) * drive
+	_jostle_roll = deg_to_rad(jostle_roll_deg) * sin((u + 0.25) * TAU) * drive
+
+
+func _apply_heading_and_jostle() -> void:
+	rotation = Vector3(_jostle_pitch, _heading_yaw, _jostle_roll)
+	global_position.y = ledge_top_y + _bounce_y
 
 
 func _pace_on_ledge(delta: float) -> void:
 	if _skel == null:
 		return
-	global_position.x += _walk_sign * walk_speed * delta
-	_pin_feet_to_ledge()
-	_center_on_ledge()
+	_advance_beats(delta)
+	global_position.x += _walk_sign * walk_speed * _speed_mul * delta
 	if _walk_sign > 0.0 and global_position.x >= _ledge_max_x:
 		_begin_turn(-1.0)
 	elif _walk_sign < 0.0 and global_position.x <= _ledge_min_x:
@@ -358,20 +418,23 @@ func _begin_turn(new_sign: float) -> void:
 	_turning = true
 	_turn_t = 0.0
 	_walk_sign = new_sign
-	_yaw_from = rotation.y
+	_yaw_from = _heading_yaw
 	_yaw_to = _yaw_for(new_sign)
+	_speed_target = 0.0
 
 
 func _step_turn(delta: float) -> void:
 	_turn_t += delta
+	_speed_mul = lerpf(_speed_mul, 0.0, 1.0 - exp(-8.0 * delta))
 	var u := clampf(_turn_t / maxf(turn_seconds, 0.05), 0.0, 1.0)
 	u = u * u * (3.0 - 2.0 * u)
-	rotation.y = lerp_angle(_yaw_from, _yaw_to, u)
-	_pin_feet_to_ledge()
-	_center_on_ledge()
+	_heading_yaw = lerp_angle(_yaw_from, _yaw_to, u)
 	if u >= 1.0:
 		_turning = false
-		rotation.y = _yaw_to
+		_heading_yaw = _yaw_to
+		_beat_t = 0.0
+		_beat_i = 0
+		_speed_target = float(_BEAT_SPEED[0])
 
 
 func _process(delta: float) -> void:
@@ -380,12 +443,16 @@ func _process(delta: float) -> void:
 	_t += delta
 	var closed := 0.5 * (1.0 - cos(_t * TAU * chomp_hz))
 	set_jaw_closed(closed)
-	pose_gait(_t)
+	if pace:
+		if _turning:
+			_step_turn(delta)
+		else:
+			_pace_on_ledge(delta)
+		if _speed_mul > 0.05:
+			_gait_t += delta * _speed_mul
+		_update_jostle()
+		_apply_heading_and_jostle()
+		_center_on_ledge()
+	pose_gait(_gait_t)
 	if _skel:
 		_skel.force_update_all_bone_transforms()
-	if not pace:
-		return
-	if _turning:
-		_step_turn(delta)
-	else:
-		_pace_on_ledge(delta)
