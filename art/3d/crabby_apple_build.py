@@ -69,7 +69,7 @@ P = dict(
     mouth_w=0.276, mouth_h=0.112, mouth_z=0.512, mouth_smile=0.072,
     mouth_depth=0.090,
     mouth_bend=0.80,
-    mouth_cavity_w=0.266,
+    mouth_cavity_w=0.220,                  # inside the cheeks; wider values poke through on close
     teeth_inset_u=0.018,                   # how far upper tooth roots sit behind the lip
     teeth_inset_l=0.018,                   # how far lower tooth roots sit behind the lip
     tooth_count_u=6,
@@ -689,6 +689,19 @@ def cut_mouth(body):
     bpy.data.objects.remove(cutter, do_unlink=True)
     for p in body.data.polygons:
         p.use_smooth = True
+    # Boolean slivers can leave a pin-hole at a grin corner; weld and fill.
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1.5e-4)
+    hole_edges = [e for e in bm.edges if e.is_boundary]
+    if hole_edges:
+        bmesh.ops.holes_fill(bm, edges=hole_edges, sides=0)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        print("MOUTH_CUT filled", len(hole_edges), "boundary edges")
+    else:
+        print("MOUTH_CUT no boundary edges")
+    bm.to_mesh(body.data)
+    bm.free()
     assign_spherical_uvs(body, P["body_bot"], P["body_top"])
     return front_y
 
@@ -969,6 +982,19 @@ def _bind_whole(ob, arm_ob, bone_name):
     ob.parent = arm_ob
     ob.parent_type = "OBJECT"
 
+def _tuck_mouth_inside(mouth, body, margin=0.020):
+    """Keep the oral cavity behind the apple skin so a closing jaw cannot
+    punch a pin-hole through a cheek."""
+    bvh = _bvh(body)
+    n = 0
+    for v in mouth.data.vertices:
+        hit = bvh.ray_cast(Vector((v.co.x, -2.0, v.co.z)), Vector((0.0, 1.0, 0.0)))[0]
+        if hit is not None and v.co.y < hit.y + margin:
+            v.co.y = hit.y + margin
+            n += 1
+    print("MOUTH tuck", n, "verts margin", round(margin, 3))
+
+
 def _weight_mouth_jaw(mouth, mouth_z, s):
     """Floor of the oral cavity follows the mandible; the roof stays on the skull."""
     while mouth.vertex_groups:
@@ -983,22 +1009,33 @@ def _weight_mouth_jaw(mouth, mouth_z, s):
 
 
 def _weight_body_jaw(body, center, mouth_front_y, mouth_z, s):
-    """Mandible region: lower lip (following the smile) and chin follow the jaw.
-    Upper lip, cheeks, and the rest of the apple stay on the skull."""
+    """Lower lip and chin follow the jaw.
+
+    Upper lip and everything above it (cheeks, eye sockets, forehead) stay
+    100% skull. The split is a horizontal ceiling at the centre of the upper
+    lip — not the smile corners, which sit higher and would drag socket skin
+    into the eyes.
+    """
     while body.vertex_groups:
         body.vertex_groups.remove(body.vertex_groups[0])
     g_skull = body.vertex_groups.new(name="skull")
     g_jaw = body.vertex_groups.new(name="jaw")
-    smile = P["mouth_smile"] * s
     mouth_w = P["mouth_w"] * s
-    blend = 0.028 * s
+    # Centre of the upper lip in scaled space (_mouth_top_z at x=0).
+    upper_lip_z = mouth_z + 0.012 * s
+    blend = 0.018 * s
+    # Blend entirely below the upper lip so it never reaches the sockets.
+    z_split = upper_lip_z - blend - 0.004 * s
     for v in body.data.vertices:
         co = v.co
-        u = co.x / max(1e-6, mouth_w * 0.55)
-        z_split = mouth_z + smile * min(1.0, u * u) - 0.008 * s
-        w_below = smoothstep(z_split + blend, z_split - blend, co.z)
-        w_front = smoothstep(center.y + 0.04 * s, mouth_front_y + 0.03 * s, co.y)
-        wj = max(0.0, min(1.0, w_below * w_front))
+        if co.z >= upper_lip_z:
+            wj = 0.0
+        else:
+            w_below = smoothstep(z_split + blend, z_split - blend, co.z)
+            w_front = smoothstep(center.y + 0.04 * s, mouth_front_y + 0.03 * s, co.y)
+            # Fade out past the mouth so the sides of the head stay on the skull.
+            w_x = 1.0 - smoothstep(mouth_w * 1.05, mouth_w * 1.40, abs(co.x))
+            wj = max(0.0, min(1.0, w_below * w_front * w_x))
         g_jaw.add([v.index], wj, "REPLACE")
         g_skull.add([v.index], 1.0 - wj, "REPLACE")
 
@@ -1078,6 +1115,7 @@ def rig_character(body, parts, mouth, mouth_front_y, mouth_z, s):
             ob.parent = None
         _apply_world(ob)
     bpy.context.view_layer.update()
+    _tuck_mouth_inside(mouth, body, margin=0.022)
     center = sum((v.co for v in body.data.vertices), Vector()) / len(body.data.vertices)
     # Mandible joint behind the lips at the opening height, not the apple centre.
     # Chin is the bone tail so the lower teeth ride an arc around that joint.
