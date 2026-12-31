@@ -94,6 +94,10 @@ func _frame_face(delta: float = 1.0) -> void:
 		# Pull back and look a little down so the ledge is in the shot.
 		look_y = cam_look_y - 0.55
 		dist = cam_distance + 1.7
+	elif _apple.is_chunked():
+		look_y = 0.04
+		dist = cam_distance - 0.9
+		height = 0.70
 	elif _apple.is_splatting() or _apple.is_splatted():
 		look_y = 0.12
 		dist = cam_distance - 0.35

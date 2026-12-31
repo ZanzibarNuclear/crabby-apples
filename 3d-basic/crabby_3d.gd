@@ -17,7 +17,7 @@ extends CharacterBody3D
 #
 # Fall: spawn in the air, gravity, legs flail the same kick out of phase.
 # On land the legs snap and fall off, the body drops onto the bricks and
-# squashes. No juice pile yet.
+# squashes, then the last squash frames pop into a chunk pile with a juice burst.
 #
 # Godot 4 bone pose is absolute. Compose rest * extra.
 
@@ -41,7 +41,8 @@ extends CharacterBody3D
 @export var splat_on_land := true
 @export var squash_y := 0.38
 @export var squash_xz := 1.52
-@export var squash_s := 0.18
+@export var squash_s := 0.22
+@export var chunk_at := 0.78
 @export var pace := true
 @export var walk_speed := 0.72
 @export var turn_seconds := 0.5
@@ -95,7 +96,14 @@ var _visual: Node3D
 var _body_mi: MeshInstance3D
 var _body_bottom_local := 0.30
 var _debris: Array = []
+var _fx: Array = []
 var _jaw_splat := 0.0
+var _chunked := false
+var _pile_center := Vector3.ZERO
+var _flesh_mat: StandardMaterial3D
+var _juice_mat: StandardMaterial3D
+var _stain_mat: StandardMaterial3D
+var _eye_mat: Material
 
 # Irregular threatening pace: creep, stare, lunge, hitch, walk, pause, burst, slow.
 const _BEAT_SPEED := [0.40, 0.0, 1.42, 0.0, 0.86, 0.0, 1.28, 0.46]
@@ -163,6 +171,18 @@ func _ready() -> void:
 		var local_aabb: AABB = _visual.global_transform.affine_inverse() * world_aabb
 		_body_bottom_local = local_aabb.position.y
 		print("Body bottom local y=", snappedf(_body_bottom_local, 0.001))
+	_flesh_mat = _make_flesh_mat()
+	_juice_mat = _make_juice_mat(0.82)
+	_stain_mat = _make_juice_mat(0.55)
+	var eye_src := find_child("Eye_L", true, false) as MeshInstance3D
+	if eye_src:
+		_eye_mat = eye_src.get_active_material(0)
+	if _eye_mat == null:
+		var eye_fb := StandardMaterial3D.new()
+		eye_fb.albedo_color = Color(0.04, 0.03, 0.03)
+		eye_fb.roughness = 0.08
+		eye_fb.metallic = 0.12
+		_eye_mat = eye_fb
 
 
 func configure_ledge(min_x: float, max_x: float, z: float) -> void:
@@ -192,6 +212,7 @@ func begin_drop(height: float) -> void:
 	_dropping_body = false
 	_squashing = false
 	_splatted = false
+	_chunked = false
 	_squash_t = 0.0
 	_drop_vel = 0.0
 	_vel_y = 0.15
@@ -218,6 +239,10 @@ func is_splatting() -> bool:
 
 func is_splatted() -> bool:
 	return _splatted
+
+
+func is_chunked() -> bool:
+	return _chunked
 
 
 func _yaw_for(sign: float) -> float:
@@ -458,6 +483,8 @@ func planted_count() -> int:
 func follow_point() -> Vector3:
 	# In the air, follow the fruit. On the ledge, ignore foot-bounce so the
 	# camera does not shake with the gait. After impact, follow the body.
+	if _chunked:
+		return _pile_center
 	if _body_mi and (_dropping_body or _squashing or _splatted):
 		var a: AABB = _body_mi.global_transform * _body_mi.get_aabb()
 		return Vector3(a.get_center().x, a.get_center().y, _ledge_z)
@@ -642,6 +669,7 @@ func _show_skinned_legs(show: bool) -> void:
 func _reset_visual() -> void:
 	if _visual == null:
 		return
+	_visual.visible = true
 	_visual.scale = Vector3.ONE
 	_visual.position.y = 0.0
 
@@ -652,6 +680,10 @@ func _clear_debris() -> void:
 		if n and is_instance_valid(n):
 			n.queue_free()
 	_debris.clear()
+	for n in _fx:
+		if n and is_instance_valid(n):
+			n.queue_free()
+	_fx.clear()
 
 
 func _detach_legs() -> void:
@@ -726,6 +758,7 @@ func _step_debris(delta: float) -> void:
 		var q := Quaternion(Vector3.RIGHT, omega.x * delta) * Quaternion(Vector3.UP, omega.y * delta) * Quaternion(Vector3.FORWARD, omega.z * delta)
 		node.quaternion = q * node.quaternion
 		var p: Vector3 = node.global_position
+		var kind := str(d.get("kind", "chunk"))
 		if _on_ledge_xz(p):
 			var z_lim := 0.50
 			if absf(p.z - _ledge_z) > z_lim:
@@ -735,18 +768,222 @@ func _step_debris(delta: float) -> void:
 			if p.y < floor_y:
 				p.y = floor_y
 				if vel.y < 0.0:
-					vel.y *= -0.22
-					vel.x *= 0.52
-					vel.z *= 0.52
-					omega *= 0.42
+					vel.y *= -0.18 if kind == "juice" else -0.22
+					vel.x *= 0.48
+					vel.z *= 0.48
+					omega *= 0.38
 				if absf(vel.y) < 0.35:
 					vel.y = 0.0
+					omega *= 0.5
+				if kind == "juice":
+					var puddle: float = float(d.get("puddle_xz", 2.4))
+					node.scale = Vector3(puddle, 0.14, puddle)
+					node.quaternion = Quaternion.IDENTITY
+					omega = Vector3.ZERO
+					radius = 0.012
+					d["radius"] = radius
 			node.global_position = p
 		elif p.y < -6.0:
 			vel = Vector3.ZERO
 			omega = Vector3.ZERO
 		d["vel"] = vel
 		d["omega"] = omega
+
+
+func _skin_mat() -> Material:
+	if _body_mi:
+		var m: Material = _body_mi.get_active_material(0)
+		if m:
+			return m
+	var fb := StandardMaterial3D.new()
+	fb.albedo_color = Color(0.55, 0.05, 0.04)
+	fb.roughness = 0.42
+	return fb
+
+
+func _make_flesh_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.90, 0.68, 0.48)
+	m.roughness = 0.55
+	m.metallic = 0.0
+	return m
+
+
+func _make_juice_mat(alpha: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.62, 0.03, 0.08, alpha)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.18
+	m.metallic = 0.0
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+func _garden() -> Node:
+	return get_parent()
+
+
+func _add_blob(name: String, mat: Material, pos: Vector3, scl: Vector3, vel: Vector3, omega: Vector3, kind: String, puddle_xz: float = 1.0) -> void:
+	var garden := _garden()
+	if garden == null:
+		return
+	var holder := Node3D.new()
+	holder.name = name
+	garden.add_child(holder)
+	holder.global_position = pos
+	holder.scale = scl
+	holder.quaternion = Quaternion(Vector3.UP, pos.x * 4.1 + pos.z * 1.7) * Quaternion(Vector3.RIGHT, pos.z * 3.3)
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 14
+	sm.rings = 8
+	mi.mesh = sm
+	mi.material_override = mat
+	holder.add_child(mi)
+	var radius := 0.5 * scl.y
+	_debris.append({
+		"node": holder,
+		"vel": vel,
+		"omega": omega,
+		"radius": radius,
+		"kind": kind,
+		"puddle_xz": puddle_xz,
+	})
+
+
+func _mi_world_center(mi: MeshInstance3D) -> Vector3:
+	var a: AABB = mi.global_transform * mi.get_aabb()
+	return a.get_center()
+
+
+func _burst_pile() -> void:
+	_chunked = true
+	var center := global_position
+	if _body_mi:
+		var a: AABB = _body_mi.global_transform * _body_mi.get_aabb()
+		center = a.get_center()
+	center.y = ledge_top_y + 0.10
+	_pile_center = Vector3(center.x, ledge_top_y + 0.08, _ledge_z)
+	_spawn_eyes(center)
+	_spawn_chunks(center)
+	_spawn_juice(center)
+	_gather_legs(center)
+	if _visual:
+		_visual.visible = false
+	print("PILE chunks+eyes spawned at ", _pile_center, " debris=", _debris.size())
+
+
+func _spawn_eyes(center: Vector3) -> void:
+	var eye_l := find_child("Eye_L", true, false) as MeshInstance3D
+	var eye_r := find_child("Eye_R", true, false) as MeshInstance3D
+	var pos_l := center + Vector3(-0.16, 0.14, -0.10)
+	var pos_r := center + Vector3(0.18, 0.16, -0.06)
+	if eye_l:
+		pos_l = _mi_world_center(eye_l)
+	if eye_r:
+		pos_r = _mi_world_center(eye_r)
+	pos_l.y = maxf(pos_l.y, ledge_top_y + 0.08)
+	pos_r.y = maxf(pos_r.y, ledge_top_y + 0.08)
+	var eye_scl := Vector3(0.162, 0.152, 0.146)
+	_add_blob("PileEye_L", _eye_mat, pos_l, eye_scl,
+			Vector3(-0.55, 1.35, -0.22), Vector3(2.4, 6.5, -3.1), "eye")
+	_add_blob("PileEye_R", _eye_mat, pos_r, eye_scl,
+			Vector3(0.62, 1.48, 0.18), Vector3(-3.2, -5.8, 2.6), "eye")
+
+
+func _spawn_chunks(center: Vector3) -> void:
+	var skin := _skin_mat()
+	# 6 chunks: three skin, three flesh. Uneven so they read as torn pieces.
+	var specs := [
+		{"n": "ChunkSkin_0", "skin": true, "off": Vector3(0.20, 0.12, 0.08), "scl": Vector3(0.28, 0.13, 0.20), "vel": Vector3(0.85, 1.55, 0.22)},
+		{"n": "ChunkSkin_1", "skin": true, "off": Vector3(-0.22, 0.11, -0.10), "scl": Vector3(0.24, 0.11, 0.18), "vel": Vector3(-0.92, 1.40, -0.30)},
+		{"n": "ChunkSkin_2", "skin": true, "off": Vector3(0.04, 0.14, 0.22), "scl": Vector3(0.20, 0.10, 0.26), "vel": Vector3(0.18, 1.72, 0.70)},
+		{"n": "ChunkFlesh_0", "skin": false, "off": Vector3(-0.08, 0.13, 0.16), "scl": Vector3(0.22, 0.12, 0.16), "vel": Vector3(-0.40, 1.60, 0.48)},
+		{"n": "ChunkFlesh_1", "skin": false, "off": Vector3(0.16, 0.12, -0.18), "scl": Vector3(0.18, 0.10, 0.22), "vel": Vector3(0.70, 1.38, -0.55)},
+		{"n": "ChunkFlesh_2", "skin": false, "off": Vector3(-0.18, 0.15, 0.02), "scl": Vector3(0.16, 0.14, 0.14), "vel": Vector3(-0.78, 1.82, 0.08)},
+	]
+	for s in specs:
+		var mat: Material = skin if bool(s["skin"]) else _flesh_mat
+		var off: Vector3 = s["off"]
+		var scl: Vector3 = s["scl"]
+		var vel: Vector3 = s["vel"]
+		var omega := Vector3(5.0 + off.z * 8.0, -7.0 + off.x * 10.0, 4.0 - off.y * 6.0)
+		_add_blob(str(s["n"]), mat, center + off, scl, vel, omega, "chunk")
+
+
+func _spawn_juice(center: Vector3) -> void:
+	var garden := _garden()
+	if garden == null:
+		return
+	var stain := MeshInstance3D.new()
+	stain.name = "JuiceStain"
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.34
+	cyl.bottom_radius = 0.40
+	cyl.height = 0.014
+	cyl.radial_segments = 18
+	stain.mesh = cyl
+	stain.material_override = _stain_mat
+	garden.add_child(stain)
+	stain.global_position = Vector3(center.x, ledge_top_y + 0.008, center.z)
+	_fx.append(stain)
+	var drops := [
+		Vector3(0.12, 0.22, 0.06),
+		Vector3(-0.14, 0.24, -0.08),
+		Vector3(0.02, 0.28, 0.14),
+		Vector3(0.18, 0.20, -0.12),
+		Vector3(-0.08, 0.26, 0.10),
+		Vector3(0.06, 0.18, -0.16),
+	]
+	var i := 0
+	for off in drops:
+		var vel := Vector3(off.x * 6.5, 2.4 + off.y * 4.0, off.z * 6.5)
+		_add_blob("Juice_%d" % i, _juice_mat, center + off, Vector3(0.08, 0.06, 0.08),
+				vel, Vector3(8.0, -10.0 + float(i) * 3.0, 5.0), "juice", 0.22 + 0.03 * float(i))
+		i += 1
+	var parts := GPUParticles3D.new()
+	parts.name = "JuiceBurst"
+	parts.amount = 42
+	parts.lifetime = 0.48
+	parts.one_shot = true
+	parts.explosiveness = 1.0
+	parts.visibility_aabb = AABB(Vector3(-1.5, -0.4, -1.5), Vector3(3.0, 2.2, 3.0))
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, 1.0, 0.0)
+	pm.spread = 78.0
+	pm.initial_velocity_min = 1.6
+	pm.initial_velocity_max = 4.4
+	pm.gravity = Vector3(0.0, -14.0, 0.0)
+	pm.scale_min = 0.35
+	pm.scale_max = 1.15
+	pm.color = Color(0.70, 0.04, 0.09)
+	parts.process_material = pm
+	var draw := SphereMesh.new()
+	draw.radius = 0.038
+	draw.height = 0.076
+	draw.radial_segments = 8
+	draw.rings = 4
+	draw.material = _juice_mat
+	parts.draw_pass_1 = draw
+	garden.add_child(parts)
+	parts.global_position = center + Vector3(0.0, 0.08, 0.0)
+	parts.emitting = true
+	_fx.append(parts)
+
+
+func _gather_legs(center: Vector3) -> void:
+	for d in _debris:
+		var node: Node3D = d.get("node")
+		if node == null or not str(node.name).begins_with("LooseLeg"):
+			continue
+		var to := center - node.global_position
+		to.y = 0.0
+		var pull := to * 1.15
+		pull.y = 0.55
+		var vel: Vector3 = d["vel"]
+		d["vel"] = vel * 0.45 + pull
 
 
 func _drop_body(delta: float) -> void:
@@ -781,11 +1018,14 @@ func _step_squash(delta: float) -> void:
 	_visual.scale = Vector3(sx, sy, sz)
 	_visual.position.y = -_body_bottom_local * sy
 	_jaw_splat = lerpf(_jaw_splat, 1.0, 1.0 - exp(-14.0 * delta))
+	var raw := clampf(_squash_t / maxf(squash_s, 0.05), 0.0, 1.0)
+	if raw >= chunk_at and not _chunked:
+		_burst_pile()
 	if u >= 1.0:
 		_squashing = false
 		_splatted = true
 		_splatting = false
-		print("SPLAT done scale=", _visual.scale)
+		print("SPLAT done scale=", _visual.scale, " chunked=", _chunked)
 
 
 func _step_settle(delta: float) -> void:
