@@ -14,6 +14,7 @@ const GROUT := 0.024
 @export var cam_distance := 4.6
 @export var cam_height := 1.28
 @export var cam_look_y := 0.40
+@export var cam_smooth := 5.5
 
 @onready var _apple: CrabbyApple3D = $CharacterBody3D
 @onready var _cam: Camera3D = $Camera3D
@@ -21,6 +22,10 @@ const GROUT := 0.024
 
 var _fill: OmniLight3D
 var _rim: OmniLight3D
+var _cam_origin := Vector3.ZERO
+var _cam_face := Vector3(0.0, 0.0, -1.0)
+var _cam_pos := Vector3.ZERO
+var _cam_ready := false
 
 
 func _ready() -> void:
@@ -51,31 +56,47 @@ func _ready() -> void:
 	if _cam:
 		_cam.current = true
 		_cam.fov = 40.0
-	_frame_face()
+	_frame_face(1.0)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not follow_camera or _cam == null or _apple == null:
 		return
-	_frame_face()
+	_frame_face(delta)
 
 
-func _frame_face() -> void:
-	var origin: Vector3 = _apple.global_position
+func _frame_face(delta: float = 1.0) -> void:
+	var origin: Vector3 = _apple.follow_point()
 	var face: Vector3 = _apple.face_dir()
 	if face.length_squared() < 1e-6:
 		face = Vector3(0, 0, -1)
 	face = face.normalized()
-	var look := origin + Vector3(0.0, cam_look_y, 0.0)
-	_cam.global_position = origin + face * cam_distance + Vector3(0.0, cam_height, 0.0)
+	var k := 1.0
+	if cam_smooth > 0.0 and delta > 0.0 and delta < 1.0:
+		k = 1.0 - exp(-cam_smooth * delta)
+	if not _cam_ready:
+		_cam_origin = origin
+		_cam_face = face
+		_cam_ready = true
+		k = 1.0
+	_cam_origin = _cam_origin.lerp(origin, k)
+	_cam_face = _cam_face.lerp(face, k)
+	if _cam_face.length_squared() > 1e-6:
+		_cam_face = _cam_face.normalized()
+	var look := _cam_origin + Vector3(0.0, cam_look_y, 0.0)
+	var desired := _cam_origin + _cam_face * cam_distance + Vector3(0.0, cam_height, 0.0)
+	if not _cam_pos.length_squared() > 0.0:
+		_cam_pos = desired
+	_cam_pos = _cam_pos.lerp(desired, k)
+	_cam.global_position = _cam_pos
 	_cam.look_at(look, Vector3.UP)
 	if _sun:
-		var key_from := origin + face * 2.8 + Vector3(0.0, 2.5, 0.0) + _apple.global_transform.basis.x * 1.3
+		var key_from := _cam_origin + _cam_face * 2.8 + Vector3(0.0, 2.5, 0.0) + _apple.global_transform.basis.x * 1.3
 		_sun.look_at_from_position(key_from, look, Vector3.UP)
 	if _fill:
-		_fill.global_position = origin + face * 2.1 + Vector3(0.0, 0.85, 0.0)
+		_fill.global_position = _cam_origin + _cam_face * 2.1 + Vector3(0.0, 0.85, 0.0)
 	if _rim:
-		_rim.global_position = origin - face * 2.4 + Vector3(0.0, 1.6, 0.0)
+		_rim.global_position = _cam_origin - _cam_face * 2.4 + Vector3(0.0, 1.6, 0.0)
 
 
 func _build_ledge(cell: float, width: float, thickness: float) -> void:

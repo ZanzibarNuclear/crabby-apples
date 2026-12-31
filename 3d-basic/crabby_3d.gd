@@ -6,20 +6,22 @@ extends CharacterBody3D
 # Crabs walk sideways, horses walk forward. A crabby apple walks at 45° to
 # its body. Changing direction is a 90° yaw, which swaps which front leg leads.
 #
-# Front / side / back are relative to travel. Each foot tip traces a circle
-# in travel space (lift, reach forward, set down, push back), independent of
-# that leg's rest orientation. Side legs sweep around at the side. The back
-# leg runs the circle in reverse.
+# Front / side / back are relative to travel. Phases are 90° apart (walk).
+# Front: lift, reach, settle, pull back. Back is that circle 180° later
+# (push back, lift, retract, settle). Both side legs use the front circle
+# (reach toward travel, then push back); mirrored laterals so the two side
+# circles run opposite relative to the body. Stance is the bottom half of
+# the cycle so at least one foot is always planted.
 #
 # Godot 4 bone pose is absolute. Compose rest * extra.
 
 @export var chomp_degrees := 30.0
 @export var chomp_hz := 1.2
 @export var scurry_hz := 1.35
-@export var stride_deg := 36.0
-@export var stride_lift := 0.10
-@export var lift_flex := 0.22
-@export var side_deg := 30.0
+@export var stride_len := 0.11
+@export var stride_lift := 0.09
+@export var lift_flex := 0.20
+@export var side_sweep := 0.055
 @export var pace := true
 @export var walk_speed := 0.72
 @export var turn_seconds := 0.5
@@ -233,48 +235,47 @@ func _ik_leg(prefix: String, target: Vector3) -> void:
 
 
 func _gait_phi(prefix: String, u: float) -> float:
-	var reverse: bool = prefix == str(_roles()["trail"])
-	return (-u if reverse else u) * TAU
+	return u * TAU
+
+
+func _is_side(prefix: String) -> bool:
+	var r := _roles()
+	return prefix == str(r["side_a"]) or prefix == str(r["side_b"])
 
 
 func _foot_target(prefix: String, u: float) -> Vector3:
-	# Circle in the travel-vertical plane, around the hip, so the tip stays
-	# reachable regardless of that leg's rest orientation.
-	# phi 0: planted back; pi/2: lift; pi: planted forward; 3pi/2: push.
-	# Trail runs the same circle backwards. Side legs also yaw around the hip.
-	var r := _roles()
-	var trail_name: String = str(r["trail"])
-	var lead_name: String = str(r["lead"])
-	var side_a: String = str(r["side_a"])
-	var side_b: String = str(r["side_b"])
-	var reverse: bool = prefix == trail_name
-	var phi := (-u if reverse else u) * TAU
+	# D-shaped cycle in travel space, independent of rest orientation.
+	# phi 0: start of lift at the back; pi/2: peak; pi: settle in front;
+	# 3pi/2: mid pull/push on the ground. Trail is the same wheel 180° later.
+	var phi := _gait_phi(prefix, u)
 	var hip: Vector3 = to_global(_rest_hip_char[prefix])
 	var rest: Vector3 = to_global(_rest_ank_char[prefix])
-	var rel := rest - hip
 	var travel := Vector3(_walk_sign, 0.0, 0.0)
-	var axis := Vector3.UP.cross(travel)
-	if axis.length_squared() < 0.25:
-		axis = Vector3.FORWARD
-	axis = axis.normalized()
-	var amp := stride_deg
-	if prefix == lead_name:
-		amp *= 1.12
-	elif reverse:
-		amp *= 1.05
-	elif prefix == side_a or prefix == side_b:
-		amp *= 0.88
-	var swing := deg_to_rad(amp) * -cos(phi)
-	var q := Quaternion(axis, swing)
-	if prefix == side_a or prefix == side_b:
+	var along := -stride_len * cos(phi)
+	var height := stride_lift * maxf(0.0, sin(phi))
+	var lateral := 0.0
+	if _is_side(prefix):
+		# Both sides reach toward the front of travel; laterals are mirrored
+		# so the two circles run opposite relative to the body.
 		var out_sign := 1.0 if rest.z >= global_position.z else -1.0
-		q = Quaternion(Vector3.UP, deg_to_rad(side_deg) * sin(phi) * out_sign) * q
-	var shorten := 1.0 - lift_flex * maxf(0.0, sin(phi))
-	var target := hip + q * rel * shorten
-	target.y += stride_lift * maxf(0.0, sin(phi))
-	# Keep the stance on the terrace even when a side leg sweeps.
-	var half_w := 0.50
-	target.z = clampf(target.z, _ledge_z - half_w, _ledge_z + half_w)
+		lateral = out_sign * side_sweep * sin(phi)
+		along *= 0.9
+	elif prefix == str(_roles()["lead"]):
+		along *= 1.08
+	var target := rest + travel * along + Vector3.UP * height + Vector3(0.0, 0.0, lateral)
+	if height <= 0.001:
+		target.y = rest.y
+	var to_t := target - hip
+	var d := to_t.length()
+	var l1: float = _len_1[prefix]
+	var l2: float = _len_2[prefix]
+	var maxd: float = (l1 + l2) * (1.0 - lift_flex if height > 0.001 else 0.98)
+	var mind: float = absf(l1 - l2) + 0.02
+	if d > 1e-5:
+		target = hip + to_t * (clampf(d, mind, maxd) / d)
+	if height <= 0.001:
+		target.y = rest.y
+	target.z = clampf(target.z, _ledge_z - 0.50, _ledge_z + 0.50)
 	return target
 
 
@@ -295,25 +296,25 @@ func pose_gait(t: float) -> void:
 
 
 func _pin_feet_to_ledge() -> void:
+	# Stance targets already sit at rest height. Only ease a large error so
+	# a step cannot yank the body (and the camera) up and down.
 	var planted := _stance_prefixes()
+	if planted.is_empty():
+		return
 	var min_tip := 1.0e9
 	for prefix in planted:
 		min_tip = minf(min_tip, _ankle_world(prefix).y - foot_drop)
-	if min_tip < 1.0e8:
-		global_position.y += ledge_top_y - min_tip
-	else:
-		global_position.y = ledge_top_y
+	var err := ledge_top_y - min_tip
+	if absf(err) > 0.03:
+		global_position.y += err * 0.12
 
 
 func _center_on_ledge() -> void:
-	# Fruit on the brick centre-line, then nudge so the live stance's Z
-	# bounds sit on that line too. Walk-back used to leave him on the near lip.
-	global_position.z = _ledge_z
-	_skel.force_update_all_bone_transforms()
+	# Rest-footprint centre-line. Live ankle bounds used to slide Z every step.
 	var zmin := 1.0e9
 	var zmax := -1.0e9
 	for prefix in _ALL_LEGS:
-		var z := _ankle_world(prefix).z
+		var z := to_global(_rest_ank_char[prefix]).z
 		zmin = minf(zmin, z)
 		zmax = maxf(zmax, z)
 	if zmin < zmax:
@@ -324,9 +325,18 @@ func _stance_prefixes() -> Array[String]:
 	var out: Array[String] = []
 	for prefix in _ALL_LEGS:
 		var u := fposmod(_t * scurry_hz + _phase_of(prefix), 1.0)
-		if sin(_gait_phi(prefix, u)) <= 0.02:
+		if sin(_gait_phi(prefix, u)) <= 0.0:
 			out.append(prefix)
 	return out
+
+
+func planted_count() -> int:
+	return _stance_prefixes().size()
+
+
+func follow_point() -> Vector3:
+	# Kinematic point for the camera: walk X, terrace height, brick centre.
+	return Vector3(global_position.x, ledge_top_y, _ledge_z)
 
 
 func _pace_on_ledge(delta: float) -> void:
