@@ -1,3 +1,46 @@
 [gd_scene format=3 uid="uid://bkw3a12egjhff"]
 
+[ext_resource type="PackedScene" uid="uid://doik2n2me1mki" path="res://art/3d/crabby_apple.glb" id="1_gsxnb"]
+[ext_resource type="Script" uid="uid://beg71hcwg01xl" path="res://3d-basic/crabby_3d.gd" id="2_jaw"]
+[ext_resource type="Script" uid="uid://b2yahie2x6bbt" path="res://3d-basic/hanging_garden.gd" id="3_garden"]
+
+[sub_resource type="Environment" id="Environment_mouth"]
+background_mode = 1
+background_color = Color(0.55, 0.62, 0.7, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 0.98, 0.95, 1)
+ambient_light_energy = 0.62
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_c5f7j"]
+radius = 0.37109375
+height = 0.7421875
+
 [node name="Crabby3d" type="Node3D" unique_id=1480827470]
+script = ExtResource("3_garden")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1315217970]
+environment = SubResource("Environment_mouth")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1331640357]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 1.2, 2.2, 2.4)
+light_energy = 1.15
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1558541222]
+transform = Transform3D(-0.972, 0, -0.236, 0, 1, 0, 0.236, 0, -0.972, -1.6, 1.35, -4.6)
+current = true
+fov = 42.0
+
+[node name="CharacterBody3D" type="CharacterBody3D" parent="." unique_id=2017114960]
+script = ExtResource("2_jaw")
+metadata/_edit_lock_ = true
+
+[node name="crabby_apple" parent="CharacterBody3D" unique_id=797093339 instance=ExtResource("1_gsxnb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CharacterBody3D" unique_id=426513447]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.59, 0)
+visible = false
+shape = SubResource("CapsuleShape3D_c5f7j")
+disabled = true
+debug_color = Color(0.5529412, 0.44313726, 0.8980392, 0.8509804)
