@@ -81,11 +81,16 @@ P = dict(
     stem_r=0.0195,                         # olive-green V stems
     stem_top_z=1.000,
 
-    # ---- legs ----
+    # ---- legs (three-bone crab scurry: hip, knee, ankle) ----
     leg_r_hip=0.043,
     leg_r_knee=0.038,
     leg_r_ankle=0.034,
     leg_r_tip=0.026,                       # plump blunt rounded crab-like foot tip
+    scurry_hz=1.7,
+    scurry_lift=0.38,                      # hip local-X radians at peak swing
+    scurry_reach=0.28,                     # hip local-Z radians, travel direction
+    scurry_knee=0.48,                      # extra knee flex while the foot is up
+    scurry_ankle=0.22,
 
     render_samples=48,
     final_height=1.0,
@@ -932,14 +937,15 @@ def build_leg(name, hip, knee, ankle, foot, material):
     d2 = (ankle - knee).normalized()
     d3 = (foot - ankle).normalized()
 
-    _joint_collar(bm, hip + d1 * 0.008, d1, r_hip * 1.06, length=0.018)
-    _segment(bm, hip + d1 * 0.006, knee, r_hip * 0.96, r_knee * 0.96, bulge=1.07)
+    # Fat collars at the joints, thinner shafts so a bend reads as a hinge.
+    _joint_collar(bm, hip + d1 * 0.008, d1, r_hip * 1.12, length=0.020)
+    _segment(bm, hip + d1 * 0.010, knee - d1 * 0.012, r_hip * 0.88, r_knee * 0.86, bulge=1.04)
 
-    _joint_collar(bm, knee, (d1 + d2).normalized(), r_knee * 1.08, length=0.022)
-    _segment(bm, knee, ankle, r_knee * 0.97, r_ank * 0.96, bulge=1.06)
+    _joint_collar(bm, knee, (d1 + d2).normalized(), r_knee * 1.16, length=0.026)
+    _segment(bm, knee + d2 * 0.012, ankle - d2 * 0.012, r_knee * 0.86, r_ank * 0.86, bulge=1.04)
 
-    _joint_collar(bm, ankle, (d2 + d3).normalized(), r_ank * 1.07, length=0.020)
-    _segment(bm, ankle, foot, r_ank * 0.95, r_tip, bulge=1.04, rings=7, end_cap_scale=1.25)
+    _joint_collar(bm, ankle, (d2 + d3).normalized(), r_ank * 1.14, length=0.022)
+    _segment(bm, ankle + d3 * 0.010, foot, r_ank * 0.88, r_tip, bulge=1.04, rings=7, end_cap_scale=1.25)
 
     ob = mesh_obj(name, bm, material)
     me = ob.data
@@ -1039,9 +1045,68 @@ def _weight_body_jaw(body, center, mouth_front_y, mouth_z, s):
         g_jaw.add([v.index], wj, "REPLACE")
         g_skull.add([v.index], 1.0 - wj, "REPLACE")
 
-def make_armature(center, hinge, chin):
-    """Skull at the apple centre. Jaw is a child of skull; its head (the pivot)
-    is the mandible joint on the skull, just behind the mouth."""
+def _dist_seg(p, a, b):
+    ab = b - a
+    denom = ab.length_squared
+    if denom < 1e-12:
+        return (p - a).length
+    t = max(0.0, min(1.0, (p - a).dot(ab) / denom))
+    return (p - (a + ab * t)).length
+
+
+def _weight_leg(ob, hip, knee, ankle, foot, prefix):
+    """Skin one leg mesh to hip / knee / ankle bones along the chain."""
+    while ob.vertex_groups:
+        ob.vertex_groups.remove(ob.vertex_groups[0])
+    names = (f"{prefix}_hip", f"{prefix}_knee", f"{prefix}_ankle")
+    groups = [ob.vertex_groups.new(name=n) for n in names]
+    segs = ((hip, knee), (knee, ankle), (ankle, foot))
+    for v in ob.data.vertices:
+        ds = [_dist_seg(v.co, *seg) for seg in segs]
+        inv = [1.0 / max(d, 1e-5) ** 4 for d in ds]
+        tot = sum(inv)
+        for g, w in zip(groups, inv):
+            g.add([v.index], w / tot, "REPLACE")
+
+
+def _leg_roll(bone, head, tail):
+    y = (tail - head).normalized()
+    flex = y.cross(Vector((0.0, 0.0, 1.0)))
+    if flex.length < 1e-5:
+        flex = y.cross(Vector((1.0, 0.0, 0.0)))
+    bone.align_roll(flex.normalized())
+
+
+def _add_leg_chain(arm_data, skull, prefix, hip, knee, ankle, foot, center):
+    """Three bones, hip parented to skull so the leg stays on the apple."""
+    inward = Vector((center.x - hip.x, center.y - hip.y, 0.0))
+    if inward.length > 1e-5:
+        hip_head = hip + inward.normalized() * 0.022
+    else:
+        hip_head = hip
+    b_hip = arm_data.edit_bones.new(f"{prefix}_hip")
+    b_hip.head = hip_head
+    b_hip.tail = knee
+    b_hip.parent = skull
+    b_hip.use_connect = False
+    _leg_roll(b_hip, hip_head, knee)
+    b_knee = arm_data.edit_bones.new(f"{prefix}_knee")
+    b_knee.head = knee
+    b_knee.tail = ankle
+    b_knee.parent = b_hip
+    b_knee.use_connect = True
+    _leg_roll(b_knee, knee, ankle)
+    b_ank = arm_data.edit_bones.new(f"{prefix}_ankle")
+    b_ank.head = ankle
+    b_ank.tail = foot
+    b_ank.parent = b_knee
+    b_ank.use_connect = True
+    _leg_roll(b_ank, ankle, foot)
+
+
+def make_armature(center, hinge, chin, leg_rigs):
+    """Skull at the apple centre. Jaw is a child of skull; each leg is a
+    hip-knee-ankle chain parented to skull."""
     arm_data = bpy.data.armatures.new("Armature")
     arm_ob = bpy.data.objects.new("CrabbyApple", arm_data)
     link(arm_ob)
@@ -1061,14 +1126,84 @@ def make_armature(center, hinge, chin):
     jaw.use_connect = False
     y = (chin - hinge).normalized()
     jaw.align_roll(Vector((1.0, 0.0, 0.0)).cross(y))
+    for _ob, prefix, hip, knee, ankle, foot in leg_rigs:
+        _add_leg_chain(arm_data, skull, prefix, hip, knee, ankle, foot, center)
     bpy.ops.object.mode_set(mode="OBJECT")
     return arm_ob
+
+def probe_leg_lift(arm_ob):
+    """Print which hip Euler axis raises the FL foot, then restore rest."""
+    ob = bpy.data.objects.get("Leg_FL")
+    if ob is None:
+        return
+    hip = arm_ob.pose.bones["FL_hip"]
+    hip.rotation_mode = "XYZ"
+
+    def foot_z():
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+        zs = [(ob.matrix_world @ v.co).z for v in me.vertices]
+        bpy.data.meshes.remove(me)
+        return min(zs), max(zs)
+
+    rest_mn, rest_mx = foot_z()
+    print("PROBE rest FL z", round(rest_mn, 3), round(rest_mx, 3))
+    for axis, euler in (
+        ("X+", (0.4, 0.0, 0.0)),
+        ("X-", (-0.4, 0.0, 0.0)),
+        ("Z+", (0.0, 0.0, 0.4)),
+        ("Z-", (0.0, 0.0, -0.4)),
+    ):
+        hip.rotation_euler = euler
+        mn, mx = foot_z()
+        print("PROBE", axis, "z", round(mn, 3), round(mx, 3),
+              "dmin", round(mn - rest_mn, 3))
+    hip.rotation_euler = (0.0, 0.0, 0.0)
+    bpy.context.view_layer.update()
+
 
 def pose_jaw(arm_ob, closed):
     """closed=0 rest (wide grin), closed=1 chin swung up to meet the upper lip."""
     pb = arm_ob.pose.bones["jaw"]
     pb.rotation_mode = "XYZ"
     pb.rotation_euler = (-P["jaw_close_angle"] * closed, 0.0, 0.0)
+
+
+def _scurry_cycle(u):
+    """u in [0,1). Stance 0–0.5: foot down, reach forward→back.
+    Swing 0.5–1: lift, extra knee/ankle bend, reach back→forward."""
+    lift_m = P["scurry_lift"]
+    reach_m = P["scurry_reach"]
+    knee_m = P["scurry_knee"]
+    ank_m = P["scurry_ankle"]
+    u = u % 1.0
+    if u < 0.5:
+        t = u / 0.5
+        return 0.0, reach_m * (1.0 - 2.0 * t), 0.06 * knee_m, 0.0
+    t = (u - 0.5) / 0.5
+    swing = math.sin(t * math.pi)
+    return lift_m * swing, reach_m * (2.0 * t - 1.0), knee_m * swing, ank_m * swing
+
+
+def pose_scurry(arm_ob, t, hz=None):
+    """Four-phase crab scurry. Local X = reach, local Z = lift (see _leg_roll)."""
+    if hz is None:
+        hz = P["scurry_hz"]
+    phases = (("FL", 0.00), ("FR", 0.50), ("BL", 0.25), ("BR", 0.75))
+    for prefix, phase in phases:
+        lift, reach, knee, ank = _scurry_cycle(t * hz + phase)
+        hip = arm_ob.pose.bones[f"{prefix}_hip"]
+        kn = arm_ob.pose.bones[f"{prefix}_knee"]
+        an = arm_ob.pose.bones[f"{prefix}_ankle"]
+        hip.rotation_mode = "XYZ"
+        kn.rotation_mode = "XYZ"
+        an.rotation_mode = "XYZ"
+        # Reach around local X (swings the chain in the travel / facing plane).
+        # Lift around local Z (raises the foot).
+        hip.rotation_euler = (reach, 0.0, lift)
+        kn.rotation_euler = (knee, 0.0, 0.0)
+        an.rotation_euler = (-ank, 0.0, 0.0)
 
 def _skin_to_armature(ob, arm_ob):
     for mod in list(ob.modifiers):
@@ -1107,9 +1242,11 @@ def report_bite(arm_ob):
           "close_deg", round(math.degrees(P["jaw_close_angle"]), 2))
 
 
-def rig_character(body, parts, mouth, mouth_front_y, mouth_z, s):
-    """parts: dict of bone_name -> list of objects that are 100% that bone."""
+def rig_character(body, parts, mouth, mouth_front_y, mouth_z, s, leg_rigs):
+    """parts: dict of bone_name -> list of objects that are 100% that bone.
+    leg_rigs: list of (ob, prefix, hip, knee, ankle, foot) in world space."""
     extras = [mouth] + [o for group in parts.values() for o in group]
+    extras += [ob for ob, *_ in leg_rigs]
     for ob in [body] + extras:
         if ob.parent:
             ob.parent = None
@@ -1121,7 +1258,7 @@ def rig_character(body, parts, mouth, mouth_front_y, mouth_z, s):
     # Chin is the bone tail so the lower teeth ride an arc around that joint.
     hinge = Vector((center.x, mouth_front_y + 0.20 * s, mouth_z + 0.02 * s))
     chin = Vector((0.0, mouth_front_y + 0.01 * s, mouth_z - 0.11 * s))
-    arm_ob = make_armature(center, hinge, chin)
+    arm_ob = make_armature(center, hinge, chin, leg_rigs)
     _weight_body_jaw(body, center, mouth_front_y, mouth_z, s)
     _skin_to_armature(body, arm_ob)
     _weight_mouth_jaw(mouth, mouth_z, s)
@@ -1129,13 +1266,23 @@ def rig_character(body, parts, mouth, mouth_front_y, mouth_z, s):
     for bone_name, obs in parts.items():
         for ob in obs:
             _bind_whole(ob, arm_ob, bone_name)
+    for ob, prefix, hip, knee, ankle, foot in leg_rigs:
+        _weight_leg(ob, hip, knee, ankle, foot, prefix)
+        _skin_to_armature(ob, arm_ob)
+        print("LEG", prefix, ob.name,
+              "hip", tuple(round(c, 3) for c in hip),
+              "knee", tuple(round(c, 3) for c in knee),
+              "ankle", tuple(round(c, 3) for c in ankle),
+              "foot", tuple(round(c, 3) for c in foot))
     bpy.context.view_layer.update()
     report_bite(arm_ob)
     print("RIG skull", tuple(round(c, 3) for c in center),
           "hinge", tuple(round(c, 3) for c in hinge),
           "chin", tuple(round(c, 3) for c in chin),
           "close_rad", round(P["jaw_close_angle"], 3),
-          "close_deg", round(math.degrees(P["jaw_close_angle"]), 2))
+          "close_deg", round(math.degrees(P["jaw_close_angle"]), 2),
+          "leg_bones", [f"{p}_{j}" for p in ("FL", "FR", "BL", "BR")
+                        for j in ("hip", "knee", "ankle")])
     return arm_ob, center
 
 # ---------------------------------------------------------------- build
@@ -1163,25 +1310,23 @@ def build():
     stem_l = build_stem("Stem_L", -1, m_stem)
     stem_r = build_stem("Stem_R", 1, m_stem)
 
-    # 4 articulated legs matched to reference stance
-    legs = []
+    # 4 articulated legs matched to reference stance. Each is one mesh with
+    # a hip-knee-ankle bone chain (weighted after scale).
+    raw_legs = []
     for sx, side in ((-1, "L"), (1, "R")):
-        legs.append(build_leg(
-            f"Leg_F{side}",
-            hip=(sx * 0.112, -0.130, 0.345),
-            knee=(sx * 0.175, -0.215, 0.245),
-            ankle=(sx * 0.205, -0.240, 0.125),
-            foot=(sx * 0.220, -0.250, 0.030),
-            material=m_leg,
-        ))
-        legs.append(build_leg(
-            f"Leg_B{side}",
-            hip=(sx * 0.165, 0.115, 0.350),
-            knee=(sx * 0.275, 0.195, 0.245),
-            ankle=(sx * 0.315, 0.225, 0.125),
-            foot=(sx * 0.345, 0.240, 0.030),
-            material=m_leg,
-        ))
+        hip_f = Vector((sx * 0.112, -0.130, 0.345))
+        knee_f = Vector((sx * 0.175, -0.215, 0.245))
+        ankle_f = Vector((sx * 0.205, -0.240, 0.125))
+        foot_f = Vector((sx * 0.220, -0.250, 0.030))
+        ob_f = build_leg(f"Leg_F{side}", hip_f, knee_f, ankle_f, foot_f, m_leg)
+        raw_legs.append((ob_f, f"F{side}", hip_f, knee_f, ankle_f, foot_f))
+        hip_b = Vector((sx * 0.165, 0.115, 0.350))
+        knee_b = Vector((sx * 0.275, 0.195, 0.245))
+        ankle_b = Vector((sx * 0.315, 0.225, 0.125))
+        foot_b = Vector((sx * 0.345, 0.240, 0.030))
+        ob_b = build_leg(f"Leg_B{side}", hip_b, knee_b, ankle_b, foot_b, m_leg)
+        raw_legs.append((ob_b, f"B{side}", hip_b, knee_b, ankle_b, foot_b))
+    legs = [ob for ob, *_ in raw_legs]
 
     extras = [mouth, teeth_u, jaw, eye_l, eye_r, stem_l, stem_r] + legs
     all_meshes = [body] + extras
@@ -1206,17 +1351,26 @@ def build():
         ob.matrix_world = Matrix.Translation(new_orig) @ rot.to_4x4()
     bpy.context.view_layer.update()
 
+    def _scaled_pt(p):
+        return Vector((p.x * s, p.y * s, (p.z - min_z) * s))
+
+    leg_rigs = [
+        (ob, prefix, _scaled_pt(hip), _scaled_pt(knee), _scaled_pt(ankle), _scaled_pt(foot))
+        for ob, prefix, hip, knee, ankle, foot in raw_legs
+    ]
     arm_ob, _center = rig_character(
         body,
         {
-            "skull": [teeth_u, eye_l, eye_r, stem_l, stem_r] + legs,
+            "skull": [teeth_u, eye_l, eye_r, stem_l, stem_r],
             "jaw": [jaw],
         },
         mouth,
         mouth_front_y=front_y * s,
         mouth_z=(P["mouth_z"] - min_z) * s,
         s=s,
+        leg_rigs=leg_rigs,
     )
+    probe_leg_lift(arm_ob)
     return arm_ob
 
 # ---------------------------------------------------------------- render
