@@ -15,9 +15,9 @@ extends CharacterBody3D
 # (bounce / pitch / roll) from that gait; the camera follows a terrace
 # point so the view does not shake. Pace is stop-and-go at mixed speeds.
 #
-# Fall: spawn in the air, gravity, legs flail the same kick out of phase.
-# On land the legs snap and fall off, the body drops onto the bricks and
-# squashes, then the last squash frames pop into a chunk pile with a juice burst.
+# Scripted walk on the upper ledge (stop-and-go beats, a few turns), then
+# walks off onto a second floor below. Fall: gravity, legs flail. On land
+# the legs snap, the body squashes, then a chunk pile.
 #
 # Godot 4 bone pose is absolute. Compose rest * extra.
 
@@ -66,7 +66,15 @@ var _gait_t := 0.0
 var _ledge_min_x := -4.0
 var _ledge_max_x := 4.0
 var _ledge_z := 0.0
+var _drop_end_sign := 0.0
+var _lower_y := 0.0
+var _lower_min_x := -4.0
+var _lower_max_x := 4.0
+var _air_vel_x := 0.0
 var _walk_sign := 1.0
+var _script: Array = []
+var _script_i := 0
+var _cue_t := 0.0
 var _turning := false
 var _turn_t := 0.0
 var _yaw_from := 0.0
@@ -185,11 +193,11 @@ func _ready() -> void:
 		_eye_mat = eye_fb
 
 
-func configure_ledge(min_x: float, max_x: float, z: float) -> void:
+func configure_ledge(min_x: float, max_x: float, z: float, start_x: float = 1.0e8, start_sign: float = 1.0) -> void:
 	_ledge_min_x = min_x
 	_ledge_max_x = max_x
 	_ledge_z = z
-	_walk_sign = 1.0
+	_walk_sign = start_sign
 	_turning = false
 	_heading_yaw = _yaw_for(_walk_sign)
 	_speed_mul = float(_BEAT_SPEED[0])
@@ -197,8 +205,108 @@ func configure_ledge(min_x: float, max_x: float, z: float) -> void:
 	_beat_i = 0
 	_beat_t = 0.0
 	rotation = Vector3(0.0, _heading_yaw, 0.0)
-	position = Vector3(min_x, ledge_top_y, z)
-	print("PACE ledge x=", min_x, "..", max_x, " z=", z, " yaw=", _heading_yaw)
+	var x := min_x if start_x > 1.0e7 else start_x
+	position = Vector3(x, ledge_top_y, z)
+	print("PACE ledge x=", min_x, "..", max_x, " start=", x, " sign=", _walk_sign, " z=", z, " yaw=", _heading_yaw)
+
+
+func set_drop_end(sign: float, lower_y: float, lower_min_x: float, lower_max_x: float) -> void:
+	_drop_end_sign = sign
+	_lower_y = lower_y
+	_lower_min_x = lower_min_x
+	_lower_max_x = lower_max_x
+	print("DROP END sign=", sign, " floor y=", lower_y, " x=", lower_min_x, "..", lower_max_x)
+
+
+func set_walk_script(cues: Array) -> void:
+	_script = cues
+	_script_i = 0
+	_cue_t = 0.0
+	if not _script.is_empty():
+		_enter_cue()
+		print("WALK SCRIPT cues=", _script.size())
+
+
+func script_index() -> int:
+	return _script_i
+
+
+func _cue() -> Dictionary:
+	if _script.is_empty() or _script_i < 0 or _script_i >= _script.size():
+		return {}
+	return _script[_script_i]
+
+
+func _cue_act() -> String:
+	return str(_cue().get("act", ""))
+
+
+func _enter_cue() -> void:
+	_cue_t = 0.0
+	var c := _cue()
+	if c.is_empty():
+		return
+	var act := str(c.get("act", ""))
+	print("WALK cue=", _script_i, " act=", act, " x=", snappedf(global_position.x, 0.01))
+	if act == "turn":
+		var new_sign := -_walk_sign
+		if c.has("sign"):
+			new_sign = float(c["sign"])
+		_begin_turn(new_sign)
+	elif act == "pause":
+		_speed_target = 0.0
+	elif act == "walk" or act == "drop":
+		if c.has("sign"):
+			_walk_sign = float(c["sign"])
+			if not _turning:
+				_heading_yaw = _yaw_for(_walk_sign)
+
+
+func _next_cue() -> void:
+	_script_i += 1
+	if _script_i < _script.size():
+		_enter_cue()
+	else:
+		print("WALK SCRIPT done")
+
+
+func _cue_allows_drop() -> bool:
+	var act := _cue_act()
+	if act == "drop":
+		return true
+	if act == "walk":
+		var to := float(_cue().get("to", 0.0))
+		if _drop_end_sign > 0.0 and to >= _ledge_max_x - 0.02:
+			return true
+		if _drop_end_sign < 0.0 and to <= _ledge_min_x + 0.02:
+			return true
+	return _script.is_empty() and _drop_end_sign != 0.0
+
+
+func _tick_script(delta: float) -> void:
+	if _script.is_empty() or _airborne or _script_i >= _script.size():
+		return
+	var c := _cue()
+	var act := str(c.get("act", ""))
+	_cue_t += delta
+	if act == "turn":
+		if not _turning:
+			_next_cue()
+	elif act == "pause":
+		_speed_target = 0.0
+		_speed_mul = lerpf(_speed_mul, 0.0, 1.0 - exp(-8.0 * delta))
+		if _cue_t >= float(c.get("dur", 0.55)):
+			_next_cue()
+	elif act == "walk" or act == "drop":
+		var to := float(c.get("to", _ledge_max_x if _walk_sign > 0.0 else _ledge_min_x))
+		if act == "drop":
+			to = _ledge_max_x + 1.0 if _drop_end_sign > 0.0 else _ledge_min_x - 1.0
+		if _walk_sign > 0.0 and global_position.x >= to:
+			if not _airborne:
+				_next_cue()
+		elif _walk_sign < 0.0 and global_position.x <= to:
+			if not _airborne:
+				_next_cue()
 
 
 func begin_drop(height: float) -> void:
@@ -528,10 +636,35 @@ func _pace_on_ledge(delta: float) -> void:
 	_advance_beats(delta)
 	global_position.x += _walk_sign * walk_speed * _speed_mul * delta
 	if _walk_sign > 0.0 and global_position.x >= _ledge_max_x:
-		_begin_turn(-1.0)
+		if _cue_allows_drop():
+			_walk_off()
+			return
+		if _script.is_empty():
+			_begin_turn(-1.0)
 	elif _walk_sign < 0.0 and global_position.x <= _ledge_min_x:
-		_begin_turn(1.0)
-	global_position.x = clampf(global_position.x, _ledge_min_x, _ledge_max_x)
+		if _cue_allows_drop():
+			_walk_off()
+			return
+		if _script.is_empty():
+			_begin_turn(1.0)
+	if not _airborne:
+		global_position.x = clampf(global_position.x, _ledge_min_x, _ledge_max_x)
+
+
+func _walk_off() -> void:
+	_airborne = true
+	_turning = false
+	_settling = false
+	_flail_t = 0.0
+	_vel_y = 0.08
+	_air_vel_x = _walk_sign * walk_speed * maxf(_speed_mul, 0.45)
+	_speed_mul = 0.0
+	_speed_target = 0.0
+	ledge_top_y = _lower_y
+	_ledge_min_x = _lower_min_x
+	_ledge_max_x = _lower_max_x
+	print("WALK OFF x=", snappedf(global_position.x, 0.001), " vx=", snappedf(_air_vel_x, 0.01),
+			" floor_y=", ledge_top_y)
 
 
 func _begin_turn(new_sign: float) -> void:
@@ -589,6 +722,8 @@ func pose_flail(t: float) -> void:
 func _fall_in_air(delta: float) -> void:
 	_vel_y -= gravity * delta
 	global_position.y += _vel_y * delta
+	global_position.x += _air_vel_x * delta
+	_air_vel_x *= maxf(0.0, 1.0 - 0.45 * delta)
 	_flail_t += delta
 	var dive := clampf(-_vel_y / 9.5, 0.0, 1.0)
 	rotation = Vector3(deg_to_rad(10.0) * dive, _heading_yaw, 0.0)
@@ -601,6 +736,7 @@ func _land() -> void:
 	_vel_y = 0.0
 	_speed_mul = 0.0
 	_speed_target = 0.0
+	_air_vel_x = 0.0
 	global_position.y = ledge_top_y
 	_bounce_y = 0.0
 	_jostle_pitch = 0.0
@@ -1073,15 +1209,26 @@ func _process(delta: float) -> void:
 		var closed := 0.5 * (1.0 - cos(_t * TAU * chomp_hz))
 		set_jaw_closed(closed)
 		if pace:
-			if _turning:
-				_step_turn(delta)
+			var act := _cue_act()
+			if _turning or act == "turn":
+				if _turning:
+					_step_turn(delta)
+			elif act == "pause":
+				pass
 			else:
 				_pace_on_ledge(delta)
-			if _speed_mul > 0.05:
-				_gait_t += delta * _speed_mul
-			_update_jostle()
-			_apply_heading_and_jostle()
-			_center_on_ledge()
-		pose_gait(_gait_t)
+			_tick_script(delta)
+		if _airborne:
+			var chomp_air := chomp_hz * 1.55
+			set_jaw_closed(0.5 * (1.0 - cos(_t * TAU * chomp_air)))
+			pose_flail(_flail_t)
+		else:
+			if pace:
+				if _speed_mul > 0.05:
+					_gait_t += delta * _speed_mul
+				_update_jostle()
+				_apply_heading_and_jostle()
+				_center_on_ledge()
+			pose_gait(_gait_t)
 	if _skel:
 		_skel.force_update_all_bone_transforms()

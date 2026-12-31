@@ -1,9 +1,10 @@
 class_name CrabbyGarden3D
 extends Node3D
 
-# One hanging-garden ledge: ten bricks long, one apple wide (a 45° crab-horse
-# stance needs a little extra across). The apple drops in, then paces end to
-# end. Camera and key light stay in front of the face.
+# Two hanging-garden terraces. The apple follows a scripted walk on the
+# upper ledge (stop-and-go, a few direction changes), then walks off onto
+# a second floor below (same bricks, shifted in X). Camera stays in front
+# of the face.
 
 const COLUMNS := 10
 const APPLE_WIDTH := 1.16
@@ -15,8 +16,8 @@ const GROUT := 0.024
 @export var cam_height := 1.28
 @export var cam_look_y := 0.40
 @export var cam_smooth := 5.5
-@export var drop_in := true
-@export var drop_height := 4.2
+@export var floor_gap := 3.35
+@export var floor_shift_cells := 5.0
 
 @onready var _apple: CrabbyApple3D = $CharacterBody3D
 @onready var _cam: Camera3D = $Camera3D
@@ -34,12 +35,20 @@ func _ready() -> void:
 	var thickness := BODY_HEIGHT * 0.5
 	var width := APPLE_WIDTH
 	var cell := APPLE_WIDTH
-	_build_ledge(cell, width, thickness)
 	var half := cell * float(COLUMNS) * 0.5
+	var shift := cell * floor_shift_cells
+	_build_terrace("Ledge", Vector3.ZERO, cell, width, thickness, COLUMNS,
+			Color(0.62, 0.42, 0.30), Color(0.54, 0.38, 0.28))
+	_build_terrace("Floor", Vector3(shift, -floor_gap, 0.0), cell, width, thickness, COLUMNS,
+			Color(0.50, 0.36, 0.26), Color(0.44, 0.32, 0.24))
 	var margin := 0.70
-	_apple.configure_ledge(-half + margin, half - margin, 0.0)
-	if drop_in:
-		_apple.begin_drop(drop_height)
+	var upper_min := -half + margin
+	var upper_max := half + 0.06
+	var lower_min := shift - half + 0.15
+	var lower_max := shift + half - 0.15
+	_apple.configure_ledge(upper_min, upper_max, 0.0, 0.0, -1.0)
+	_apple.set_drop_end(1.0, -floor_gap, lower_min, lower_max)
+	_apple.set_walk_script(_walk_script(upper_min, upper_max))
 	_fill = OmniLight3D.new()
 	_fill.name = "FaceFill"
 	_fill.light_color = Color(1.0, 0.96, 0.90)
@@ -61,6 +70,22 @@ func _ready() -> void:
 		_cam.current = true
 		_cam.fov = 40.0
 	_frame_face(1.0)
+
+
+func _walk_script(_upper_min: float, upper_max: float) -> Array:
+	# Choreography, not a strategy. Turns happen on purpose, including a
+	# feint toward the drop, then the finale walk-off.
+	return [
+		{"act": "walk", "sign": -1.0, "to": -3.55},
+		{"act": "turn", "sign": 1.0},
+		{"act": "walk", "sign": 1.0, "to": 2.45},
+		{"act": "pause", "dur": 0.58},
+		{"act": "turn", "sign": -1.0},
+		{"act": "walk", "sign": -1.0, "to": -1.65},
+		{"act": "pause", "dur": 0.42},
+		{"act": "turn", "sign": 1.0},
+		{"act": "drop", "sign": 1.0, "to": upper_max + 1.0},
+	]
 
 
 func _process(delta: float) -> void:
@@ -91,9 +116,9 @@ func _frame_face(delta: float = 1.0) -> void:
 	var dist := cam_distance
 	var height := cam_height
 	if _apple.is_airborne():
-		# Pull back and look a little down so the ledge is in the shot.
-		look_y = cam_look_y - 0.55
-		dist = cam_distance + 1.7
+		look_y = cam_look_y - 0.85
+		dist = cam_distance + 2.3
+		height = cam_height + 0.35
 	elif _apple.is_chunked():
 		look_y = 0.04
 		dist = cam_distance - 0.9
@@ -118,15 +143,14 @@ func _frame_face(delta: float = 1.0) -> void:
 		_rim.global_position = _cam_origin - _cam_face * 2.4 + Vector3(0.0, 1.6, 0.0)
 
 
-func _build_ledge(cell: float, width: float, thickness: float) -> void:
+func _build_terrace(tname: String, origin: Vector3, cell: float, width: float, thickness: float, columns: int, warm: Color, cool: Color) -> void:
 	var root := Node3D.new()
-	root.name = "Ledge"
+	root.name = tname
+	root.position = origin
 	add_child(root)
 	var brick_len := cell - GROUT
-	var half_span := cell * float(COLUMNS) * 0.5
-	var warm := Color(0.62, 0.42, 0.30)
-	var cool := Color(0.54, 0.38, 0.28)
-	for i in COLUMNS:
+	var half_span := cell * float(columns) * 0.5
+	for i in columns:
 		var mesh_i := MeshInstance3D.new()
 		var box := BoxMesh.new()
 		box.size = Vector3(brick_len, thickness, width)
@@ -141,7 +165,7 @@ func _build_ledge(cell: float, width: float, thickness: float) -> void:
 		root.add_child(mesh_i)
 	var fascia := MeshInstance3D.new()
 	var fascia_box := BoxMesh.new()
-	fascia_box.size = Vector3(cell * float(COLUMNS) + 0.04, thickness + 0.02, 0.06)
+	fascia_box.size = Vector3(cell * float(columns) + 0.04, thickness + 0.02, 0.06)
 	fascia.mesh = fascia_box
 	var fascia_mat := StandardMaterial3D.new()
 	fascia_mat.albedo_color = Color(0.40, 0.28, 0.22)
@@ -152,10 +176,10 @@ func _build_ledge(cell: float, width: float, thickness: float) -> void:
 	var body := StaticBody3D.new()
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(cell * float(COLUMNS), thickness, width)
+	shape.size = Vector3(cell * float(columns), thickness, width)
 	col.shape = shape
 	body.position = Vector3(0.0, -thickness * 0.5, 0.0)
 	body.add_child(col)
 	root.add_child(body)
-	print("LEDGE columns=", COLUMNS, " length=", cell * COLUMNS,
-			" width=", width, " thickness=", thickness, " top_y=0")
+	print("TERRACE ", tname, " columns=", columns, " top=", origin,
+			" length=", cell * columns, " width=", width, " thickness=", thickness)
