@@ -89,12 +89,17 @@ func _frame_face(delta: float = 1.0) -> void:
 		_cam_face = _cam_face.normalized()
 	var look_y := cam_look_y
 	var dist := cam_distance
+	var height := cam_height
 	if _apple.is_airborne():
 		# Pull back and look a little down so the ledge is in the shot.
 		look_y = cam_look_y - 0.55
 		dist = cam_distance + 1.7
+	elif _apple.is_splatting() or _apple.is_splatted():
+		look_y = 0.12
+		dist = cam_distance - 0.35
+		height = 0.95
 	var look := _cam_origin + Vector3(0.0, look_y, 0.0)
-	var desired := _cam_origin + _cam_face * dist + Vector3(0.0, cam_height, 0.0)
+	var desired := _cam_origin + _cam_face * dist + Vector3(0.0, height, 0.0)
 	if not _cam_pos.length_squared() > 0.0:
 		_cam_pos = desired
 	_cam_pos = _cam_pos.lerp(desired, k)

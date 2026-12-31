@@ -15,8 +15,9 @@ extends CharacterBody3D
 # (bounce / pitch / roll) from that gait; the camera follows a terrace
 # point so the view does not shake. Pace is stop-and-go at mixed speeds.
 #
-# First-pass fall: spawn in the air, gravity, legs flail the same kick out of
-# phase. Land on the ledge and then walk. No splat guts yet.
+# Fall: spawn in the air, gravity, legs flail the same kick out of phase.
+# On land the legs snap and fall off, the body drops onto the bricks and
+# squashes. No juice pile yet.
 #
 # Godot 4 bone pose is absolute. Compose rest * extra.
 
@@ -37,6 +38,10 @@ extends CharacterBody3D
 @export var flail_ankle_deg := 16.0
 @export var gravity := 11.0
 @export var land_settle_s := 0.32
+@export var splat_on_land := true
+@export var squash_y := 0.38
+@export var squash_xz := 1.52
+@export var squash_s := 0.18
 @export var pace := true
 @export var walk_speed := 0.72
 @export var turn_seconds := 0.5
@@ -80,6 +85,17 @@ var _flail_phase: Dictionary = {}
 var _flail_hz_mul: Dictionary = {}
 var _settling := false
 var _settle_t := 0.0
+var _splatting := false
+var _dropping_body := false
+var _squashing := false
+var _splatted := false
+var _squash_t := 0.0
+var _drop_vel := 0.0
+var _visual: Node3D
+var _body_mi: MeshInstance3D
+var _body_bottom_local := 0.30
+var _debris: Array = []
+var _jaw_splat := 0.0
 
 # Irregular threatening pace: creep, stare, lunge, hitch, walk, pause, burst, slow.
 const _BEAT_SPEED := [0.40, 0.0, 1.42, 0.0, 0.86, 0.0, 1.28, 0.46]
@@ -138,6 +154,15 @@ func _ready() -> void:
 	collision_layer = 0
 	collision_mask = 0
 	motion_mode = MOTION_MODE_FLOATING
+	_visual = get_node_or_null("crabby_apple") as Node3D
+	if _visual == null:
+		_visual = find_child("crabby_apple", true, false) as Node3D
+	_body_mi = find_child("Body", true, false) as MeshInstance3D
+	if _body_mi and _visual:
+		var world_aabb: AABB = _body_mi.global_transform * _body_mi.get_aabb()
+		var local_aabb: AABB = _visual.global_transform.affine_inverse() * world_aabb
+		_body_bottom_local = local_aabb.position.y
+		print("Body bottom local y=", snappedf(_body_bottom_local, 0.001))
 
 
 func configure_ledge(min_x: float, max_x: float, z: float) -> void:
@@ -157,9 +182,18 @@ func configure_ledge(min_x: float, max_x: float, z: float) -> void:
 
 
 func begin_drop(height: float) -> void:
+	_clear_debris()
+	_reset_visual()
+	_show_skinned_legs(true)
 	_airborne = true
 	_settling = false
 	_settle_t = 0.0
+	_splatting = false
+	_dropping_body = false
+	_squashing = false
+	_splatted = false
+	_squash_t = 0.0
+	_drop_vel = 0.0
 	_vel_y = 0.15
 	_flail_t = 0.0
 	_speed_mul = 0.0
@@ -176,6 +210,14 @@ func is_airborne() -> bool:
 
 func is_settling() -> bool:
 	return _settling
+
+
+func is_splatting() -> bool:
+	return _splatting or _dropping_body or _squashing
+
+
+func is_splatted() -> bool:
+	return _splatted
 
 
 func _yaw_for(sign: float) -> float:
@@ -415,7 +457,10 @@ func planted_count() -> int:
 
 func follow_point() -> Vector3:
 	# In the air, follow the fruit. On the ledge, ignore foot-bounce so the
-	# camera does not shake with the gait.
+	# camera does not shake with the gait. After impact, follow the body.
+	if _body_mi and (_dropping_body or _squashing or _splatted):
+		var a: AABB = _body_mi.global_transform * _body_mi.get_aabb()
+		return Vector3(a.get_center().x, a.get_center().y, _ledge_z)
 	if _airborne:
 		return Vector3(global_position.x, global_position.y, _ledge_z)
 	return Vector3(global_position.x, ledge_top_y, _ledge_z)
@@ -526,8 +571,6 @@ func _fall_in_air(delta: float) -> void:
 
 func _land() -> void:
 	_airborne = false
-	_settling = true
-	_settle_t = 0.0
 	_vel_y = 0.0
 	_speed_mul = 0.0
 	_speed_target = 0.0
@@ -538,6 +581,211 @@ func _land() -> void:
 	rotation = Vector3(0.0, _heading_yaw, 0.0)
 	print("LAND y=", global_position.y, " x=", snappedf(global_position.x, 0.001),
 			" after t=", snappedf(_t, 0.01))
+	if splat_on_land:
+		_begin_splat()
+	else:
+		_settling = true
+		_settle_t = 0.0
+
+
+func _begin_splat() -> void:
+	_splatting = true
+	_dropping_body = true
+	_squashing = false
+	_splatted = false
+	_drop_vel = 0.35
+	_squash_t = 0.0
+	_jaw_splat = 0.55
+	_snap_broken_bones()
+	_skel.force_update_all_bone_transforms()
+	_detach_legs()
+	print("BREAK legs=", _debris.size())
+
+
+func _snap_broken_bones() -> void:
+	# Awkward collapse: hips splay, knees fold too far, ankles twist.
+	var snaps := {
+		"FL": Vector4(1.22, 0.92, 1.70, -0.85),
+		"FR": Vector4(-0.88, 1.12, 1.42, 0.95),
+		"BL": Vector4(0.74, -1.08, 1.88, -0.42),
+		"BR": Vector4(-1.18, -0.78, 1.28, 0.72),
+	}
+	for prefix in _ALL_LEGS:
+		if not snaps.has(prefix):
+			continue
+		var v: Vector4 = snaps[prefix]
+		var hip_n := "%s_hip" % prefix
+		var kn_n := "%s_knee" % prefix
+		var an_n := "%s_ankle" % prefix
+		if not _leg_idx.has(hip_n):
+			continue
+		var hip_i: int = _leg_idx[hip_n]
+		var kn_i: int = _leg_idx[kn_n]
+		var an_i: int = _leg_idx[an_n]
+		var extra_hip := Quaternion(Vector3.RIGHT, v.x) * Quaternion(Vector3.FORWARD, v.y)
+		_skel.set_bone_pose_rotation(hip_i, _leg_rest[hip_n] * extra_hip)
+		_skel.set_bone_pose_rotation(kn_i, _leg_rest[kn_n] * Quaternion(Vector3.RIGHT, v.z))
+		_skel.set_bone_pose_rotation(an_i, _leg_rest[an_n] * Quaternion(Vector3.RIGHT, v.w))
+
+
+func _find_leg_mi(prefix: String) -> MeshInstance3D:
+	return find_child("Leg_%s" % prefix, true, false) as MeshInstance3D
+
+
+func _show_skinned_legs(show: bool) -> void:
+	for prefix in _ALL_LEGS:
+		var mi := _find_leg_mi(prefix)
+		if mi:
+			mi.visible = show
+
+
+func _reset_visual() -> void:
+	if _visual == null:
+		return
+	_visual.scale = Vector3.ONE
+	_visual.position.y = 0.0
+
+
+func _clear_debris() -> void:
+	for d in _debris:
+		var n: Node = d.get("node")
+		if n and is_instance_valid(n):
+			n.queue_free()
+	_debris.clear()
+
+
+func _detach_legs() -> void:
+	var garden := get_parent()
+	if garden == null or _skel == null:
+		return
+	for prefix in _ALL_LEGS:
+		var mi := _find_leg_mi(prefix)
+		if mi == null:
+			continue
+		var com := (_joint_world(prefix, "hip") + _joint_world(prefix, "knee") + _ankle_world(prefix)) / 3.0
+		var pack: Skeleton3D = _skel.duplicate() as Skeleton3D
+		if pack == null:
+			continue
+		pack.name = "LooseSkel_%s" % prefix
+		garden.add_child(pack)
+		pack.global_transform = _skel.global_transform
+		for i in _skel.get_bone_count():
+			pack.set_bone_pose_rotation(i, _skel.get_bone_pose_rotation(i))
+			pack.set_bone_pose_position(i, _skel.get_bone_pose_position(i))
+			pack.set_bone_pose_scale(i, _skel.get_bone_pose_scale(i))
+		pack.force_update_all_bone_transforms()
+		var keep := "Leg_%s" % prefix
+		var kids: Array = pack.get_children()
+		for c in kids:
+			if str(c.name) != keep:
+				pack.remove_child(c)
+				c.free()
+		var kept := pack.get_node_or_null(keep) as MeshInstance3D
+		if kept:
+			kept.skeleton = NodePath("..")
+			kept.visible = true
+		var holder := Node3D.new()
+		holder.name = "LooseLeg_%s" % prefix
+		garden.add_child(holder)
+		holder.global_position = com
+		pack.reparent(holder, true)
+		var lowest := minf(minf(_joint_world(prefix, "hip").y, _joint_world(prefix, "knee").y), _ankle_world(prefix).y)
+		var radius := clampf(com.y - lowest + 0.04, 0.06, 0.18)
+		var out := com - global_position
+		out.y = 0.0
+		if out.length_squared() < 1e-6:
+			out = Vector3(1.0, 0.0, 0.0)
+		out = out.normalized()
+		var phase: float = float(_flail_phase.get(prefix, 0.3))
+		var d := {
+			"node": holder,
+			"vel": out * (0.95 + 1.05 * phase) + Vector3(0.0, 1.45 + 0.75 * phase, 0.0),
+			"omega": Vector3(5.5 + 6.0 * phase, -8.0 + 16.0 * phase, 3.0 - 9.0 * phase),
+			"radius": radius,
+		}
+		_debris.append(d)
+		mi.visible = false
+
+
+func _on_ledge_xz(p: Vector3) -> bool:
+	return p.x >= _ledge_min_x - 0.55 and p.x <= _ledge_max_x + 0.55 and absf(p.z - _ledge_z) < 0.72
+
+
+func _step_debris(delta: float) -> void:
+	for d in _debris:
+		var node: Node3D = d["node"]
+		if node == null or not is_instance_valid(node):
+			continue
+		var vel: Vector3 = d["vel"]
+		var omega: Vector3 = d["omega"]
+		var radius: float = d["radius"]
+		vel.y -= gravity * delta
+		vel.x *= maxf(0.0, 1.0 - 1.6 * delta)
+		vel.z *= maxf(0.0, 1.0 - 1.6 * delta)
+		node.global_position += vel * delta
+		var q := Quaternion(Vector3.RIGHT, omega.x * delta) * Quaternion(Vector3.UP, omega.y * delta) * Quaternion(Vector3.FORWARD, omega.z * delta)
+		node.quaternion = q * node.quaternion
+		var p: Vector3 = node.global_position
+		if _on_ledge_xz(p):
+			var z_lim := 0.50
+			if absf(p.z - _ledge_z) > z_lim:
+				p.z = clampf(p.z, _ledge_z - z_lim, _ledge_z + z_lim)
+				vel.z *= -0.22
+			var floor_y := ledge_top_y + radius
+			if p.y < floor_y:
+				p.y = floor_y
+				if vel.y < 0.0:
+					vel.y *= -0.22
+					vel.x *= 0.52
+					vel.z *= 0.52
+					omega *= 0.42
+				if absf(vel.y) < 0.35:
+					vel.y = 0.0
+			node.global_position = p
+		elif p.y < -6.0:
+			vel = Vector3.ZERO
+			omega = Vector3.ZERO
+		d["vel"] = vel
+		d["omega"] = omega
+
+
+func _drop_body(delta: float) -> void:
+	if _visual == null:
+		_dropping_body = false
+		_squashing = true
+		return
+	_drop_vel -= gravity * delta
+	_visual.position.y += _drop_vel * delta
+	var target := -_body_bottom_local
+	if _visual.position.y <= target:
+		_visual.position.y = target
+		_drop_vel = 0.0
+		_dropping_body = false
+		_squashing = true
+		_squash_t = 0.0
+		print("SPLAT body hit y=", snappedf(_visual.position.y, 0.003))
+
+
+func _step_squash(delta: float) -> void:
+	if _visual == null:
+		_squashing = false
+		_splatted = true
+		_splatting = false
+		return
+	_squash_t += delta
+	var u := clampf(_squash_t / maxf(squash_s, 0.05), 0.0, 1.0)
+	u = u * u * (3.0 - 2.0 * u)
+	var sy := lerpf(1.0, squash_y, u)
+	var sx := lerpf(1.0, squash_xz * 1.08, u)
+	var sz := lerpf(1.0, squash_xz * 0.90, u)
+	_visual.scale = Vector3(sx, sy, sz)
+	_visual.position.y = -_body_bottom_local * sy
+	_jaw_splat = lerpf(_jaw_splat, 1.0, 1.0 - exp(-14.0 * delta))
+	if u >= 1.0:
+		_squashing = false
+		_splatted = true
+		_splatting = false
+		print("SPLAT done scale=", _visual.scale)
 
 
 func _step_settle(delta: float) -> void:
@@ -561,18 +809,29 @@ func _process(delta: float) -> void:
 	if _skel == null or _jaw_idx < 0:
 		return
 	_t += delta
-	var chomp := chomp_hz * (1.55 if _airborne else 1.0)
-	var closed := 0.5 * (1.0 - cos(_t * TAU * chomp))
-	set_jaw_closed(closed)
 	if _airborne:
 		_fall_in_air(delta)
 	if _airborne:
+		var chomp := chomp_hz * 1.55
+		var closed := 0.5 * (1.0 - cos(_t * TAU * chomp))
+		set_jaw_closed(closed)
 		pose_flail(_flail_t)
+	elif _dropping_body or _squashing or _splatted:
+		set_jaw_closed(_jaw_splat)
+		if _dropping_body:
+			_drop_body(delta)
+		elif _squashing:
+			_step_squash(delta)
+		_step_debris(delta)
 	elif _settling:
+		var closed := 0.5 * (1.0 - cos(_t * TAU * chomp_hz))
+		set_jaw_closed(closed)
 		_step_settle(delta)
 		pose_gait(_gait_t)
 		_center_on_ledge()
 	else:
+		var closed := 0.5 * (1.0 - cos(_t * TAU * chomp_hz))
+		set_jaw_closed(closed)
 		if pace:
 			if _turning:
 				_step_turn(delta)
