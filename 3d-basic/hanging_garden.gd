@@ -1,10 +1,9 @@
 class_name CrabbyGarden3D
 extends Node3D
 
-# Two apples on the upper terrace. Scripted cue loop (not AI): head-on,
-# reverse at the ends, stop-bump, fast-fast, fast-slow, fast-stop. Bumps
-# use the capsule and physics. Camera sits on the face side (-Z) so we
-# see the apples from the front.
+# Upper terrace with a shovel-dug round hole. First pass: three scoops,
+# then fill gradually (wriggle-out stand-in) and instantly (knock-through).
+# Camera sits on the face side (-Z). Two apples idle at the ends for scale.
 
 const COLUMNS := 10
 const APPLE_WIDTH := 1.16
@@ -12,10 +11,11 @@ const BODY_HEIGHT := 0.56
 const GROUT := 0.024
 
 @export var follow_camera := true
-@export var cam_distance := 6.4
-@export var cam_height := 1.22
-@export var cam_look_y := 0.28
+@export var cam_distance := 2.55
+@export var cam_height := 0.78
+@export var cam_look_y := 0.04
 @export var cam_smooth := 4.2
+@export var hole_brick := 5
 @export var floor_gap := 3.35
 @export var floor_shift_cells := 5.0
 
@@ -23,12 +23,17 @@ const GROUT := 0.024
 @onready var _cam: Camera3D = $Camera3D
 @onready var _sun: DirectionalLight3D = $DirectionalLight3D
 
+const TerraceHoleScript := preload("res://3d-basic/terrace_hole.gd")
+
 var _apple_b: CrabbyApple3D
+var _hole: Node3D
 var _fill: OmniLight3D
 var _rim: OmniLight3D
 var _cam_origin := Vector3.ZERO
 var _cam_pos := Vector3.ZERO
 var _cam_ready := false
+var _demo := "wait"
+var _demo_t := 0.0
 
 
 func _ready() -> void:
@@ -37,29 +42,28 @@ func _ready() -> void:
 	var cell := APPLE_WIDTH
 	var half := cell * float(COLUMNS) * 0.5
 	var shift := cell * floor_shift_cells
-	_build_terrace("Ledge", Vector3.ZERO, cell, width, thickness, COLUMNS,
+	var ledge := _build_terrace("Ledge", Vector3.ZERO, cell, width, thickness, COLUMNS,
 			Color(0.62, 0.42, 0.30), Color(0.54, 0.38, 0.28))
 	_build_terrace("Floor", Vector3(shift, -floor_gap, 0.0), cell, width, thickness, COLUMNS,
 			Color(0.50, 0.36, 0.26), Color(0.44, 0.32, 0.24))
+	_install_hole(ledge, cell, width, thickness)
 	var margin := 0.70
 	var ledge_min := -half + margin
 	var ledge_max := half - margin
 	_apple.name = "AppleA"
 	_apple.splat_on_land = false
-	_apple.loop_script = true
+	_apple.pace = true
 	_apple.configure_ledge(ledge_min, ledge_max, 0.0, -3.35, 1.0)
 	_apple_b = _apple.duplicate() as CrabbyApple3D
 	_apple_b.name = "AppleB"
 	add_child(_apple_b)
 	_apple_b.splat_on_land = false
-	_apple_b.loop_script = true
+	_apple_b.pace = true
 	_apple_b.configure_ledge(ledge_min, ledge_max, 0.0, 3.35, -1.0)
 	_apple_b.desync_gait(0.41, 0.33)
 	_tint_body(_apple_b, Color(0.40, 0.07, 0.08))
 	_apple.set_partner(_apple_b)
 	_apple_b.set_partner(_apple)
-	_apple.set_walk_script(_script_a(ledge_min, ledge_max))
-	_apple_b.set_walk_script(_script_b(ledge_min, ledge_max))
 	_fill = OmniLight3D.new()
 	_fill.name = "FaceFill"
 	_fill.light_color = Color(1.0, 0.96, 0.90)
@@ -79,8 +83,8 @@ func _ready() -> void:
 		_sun.shadow_enabled = true
 	if _cam:
 		_cam.current = true
-		_cam.fov = 38.0
-	_frame_pair(1.0)
+		_cam.fov = 36.0
+	_frame_hole(1.0)
 
 
 func _script_a(ledge_min: float, ledge_max: float) -> Array:
@@ -171,9 +175,101 @@ func _tint_body(apple: CrabbyApple3D, color: Color) -> void:
 
 
 func _process(delta: float) -> void:
-	if not follow_camera or _cam == null or _apple == null:
+	_step_demo(delta)
+	if _hole:
+		_hole._process(delta)
+	if not follow_camera or _cam == null:
 		return
-	_frame_pair(delta)
+	_frame_hole(delta)
+
+
+func _install_hole(ledge: Node3D, cell: float, width: float, thickness: float) -> void:
+	var bricks: Array = ledge.get_meta("bricks", [])
+	var idx := clampi(hole_brick, 0, bricks.size() - 1)
+	var brick: MeshInstance3D = bricks[idx]
+	brick.visible = false
+	_hole = TerraceHoleScript.new()
+	_hole.name = "Hole"
+	ledge.add_child(_hole)
+	var warm := Color(0.62, 0.42, 0.30)
+	var cool := Color(0.54, 0.38, 0.28)
+	_hole.setup(brick.position, cell - GROUT, thickness, width,
+			warm if idx % 2 == 0 else cool, cool)
+	_hole.set_process(false)
+	print("HOLE brick=", idx, " local=", brick.position)
+
+
+func _step_demo(delta: float) -> void:
+	if _hole == null:
+		return
+	_demo_t += delta
+	if _demo == "wait":
+		if _demo_t >= 0.45:
+			_demo = "dig1"
+			_demo_t = 0.0
+			_hole.begin_dig()
+	elif _demo == "dig1":
+		if not _hole.is_busy() and _hole.is_through():
+			_demo = "open"
+			_demo_t = 0.0
+	elif _demo == "open":
+		if _demo_t >= 0.85:
+			_demo = "gradual"
+			_demo_t = 0.0
+			_hole.begin_gradual_fill()
+	elif _demo == "gradual":
+		if not _hole.is_busy() and _hole.is_solid():
+			_demo = "rested"
+			_demo_t = 0.0
+	elif _demo == "rested":
+		if _demo_t >= 0.65:
+			_demo = "dig2"
+			_demo_t = 0.0
+			_hole.begin_dig()
+	elif _demo == "dig2":
+		if not _hole.is_busy() and _hole.is_through():
+			_demo = "open2"
+			_demo_t = 0.0
+	elif _demo == "open2":
+		if _demo_t >= 0.45:
+			_demo = "instant"
+			_demo_t = 0.0
+			_hole.begin_instant_fill()
+	elif _demo == "instant":
+		if not _hole.is_busy() and _hole.is_solid():
+			_demo = "done"
+			_demo_t = 0.0
+	elif _demo == "done":
+		if _demo_t >= 1.1:
+			_demo = "wait"
+			_demo_t = 0.0
+
+
+func _frame_hole(delta: float = 1.0) -> void:
+	var origin := Vector3.ZERO
+	if _hole:
+		origin = _hole.follow_point()
+	var k := 1.0
+	if cam_smooth > 0.0 and delta > 0.0 and delta < 1.0:
+		k = 1.0 - exp(-cam_smooth * delta)
+	if not _cam_ready:
+		_cam_origin = origin
+		_cam_ready = true
+		k = 1.0
+	_cam_origin = _cam_origin.lerp(origin, k)
+	var look := _cam_origin + Vector3(0.0, cam_look_y, 0.0)
+	var desired := Vector3(_cam_origin.x, _cam_origin.y + cam_height, -cam_distance)
+	if not _cam_pos.length_squared() > 0.0:
+		_cam_pos = desired
+	_cam_pos = _cam_pos.lerp(desired, k)
+	_cam.global_position = _cam_pos
+	_cam.look_at(look, Vector3.UP)
+	if _sun:
+		_sun.look_at_from_position(look + Vector3(1.2, 2.4, -3.0), look, Vector3.UP)
+	if _fill:
+		_fill.global_position = look + Vector3(0.0, 0.8, -2.2)
+	if _rim:
+		_rim.global_position = look + Vector3(-1.4, 1.4, 2.0)
 
 
 func _frame_pair(delta: float = 1.0) -> void:
@@ -208,13 +304,14 @@ func _frame_pair(delta: float = 1.0) -> void:
 		_rim.global_position = look + Vector3(-1.6, 1.5, 2.2)
 
 
-func _build_terrace(tname: String, origin: Vector3, cell: float, width: float, thickness: float, columns: int, warm: Color, cool: Color) -> void:
+func _build_terrace(tname: String, origin: Vector3, cell: float, width: float, thickness: float, columns: int, warm: Color, cool: Color) -> Node3D:
 	var root := Node3D.new()
 	root.name = tname
 	root.position = origin
 	add_child(root)
 	var brick_len := cell - GROUT
 	var half_span := cell * float(columns) * 0.5
+	var bricks: Array = []
 	for i in columns:
 		var mesh_i := MeshInstance3D.new()
 		var box := BoxMesh.new()
@@ -228,6 +325,8 @@ func _build_terrace(tname: String, origin: Vector3, cell: float, width: float, t
 		var x := -half_span + cell * (float(i) + 0.5)
 		mesh_i.position = Vector3(x, -thickness * 0.5, 0.0)
 		root.add_child(mesh_i)
+		bricks.append(mesh_i)
+	root.set_meta("bricks", bricks)
 	var fascia := MeshInstance3D.new()
 	var fascia_box := BoxMesh.new()
 	fascia_box.size = Vector3(cell * float(columns) + 0.04, thickness + 0.02, 0.06)
@@ -248,3 +347,4 @@ func _build_terrace(tname: String, origin: Vector3, cell: float, width: float, t
 	root.add_child(body)
 	print("TERRACE ", tname, " columns=", columns, " top=", origin,
 			" length=", cell * columns, " width=", width, " thickness=", thickness)
+	return root
