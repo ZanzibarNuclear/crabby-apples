@@ -3,7 +3,8 @@ extends Node3D
 
 # Two apples on the upper terrace. Scripted cue loop (not AI): head-on,
 # reverse at the ends, stop-bump, fast-fast, fast-slow, fast-stop. Bumps
-# use the capsule and physics. Camera frames both from the fascia.
+# use the capsule and physics. Camera sits on the face side (-Z) so we
+# see the apples from the front.
 
 const COLUMNS := 10
 const APPLE_WIDTH := 1.16
@@ -192,18 +193,19 @@ func _frame_pair(delta: float = 1.0) -> void:
 	_cam_origin = _cam_origin.lerp(origin, k)
 	var dist := cam_distance + clampf(sep * 0.22, 0.0, 2.6)
 	var look := _cam_origin + Vector3(0.0, cam_look_y, 0.0)
-	var desired := Vector3(_cam_origin.x, _cam_origin.y + cam_height, dist)
+	# Faces point -Z; stand on that side so we see the front of both apples.
+	var desired := Vector3(_cam_origin.x, _cam_origin.y + cam_height, -dist)
 	if not _cam_pos.length_squared() > 0.0:
 		_cam_pos = desired
 	_cam_pos = _cam_pos.lerp(desired, k)
 	_cam.global_position = _cam_pos
 	_cam.look_at(look, Vector3.UP)
 	if _sun:
-		_sun.look_at_from_position(look + Vector3(1.4, 2.6, 3.2), look, Vector3.UP)
+		_sun.look_at_from_position(look + Vector3(1.4, 2.6, -3.2), look, Vector3.UP)
 	if _fill:
-		_fill.global_position = look + Vector3(0.0, 0.9, 2.4)
+		_fill.global_position = look + Vector3(0.0, 0.9, -2.4)
 	if _rim:
-		_rim.global_position = look + Vector3(-1.6, 1.5, -2.2)
+		_rim.global_position = look + Vector3(-1.6, 1.5, 2.2)
 
 
 func _build_terrace(tname: String, origin: Vector3, cell: float, width: float, thickness: float, columns: int, warm: Color, cool: Color) -> void:
