@@ -75,24 +75,26 @@ func begin_dig() -> void:
 	print("HOLE dig start scoops=", scoops_open)
 
 
-func begin_gradual_fill() -> void:
+func begin_gradual_fill(with_stand_in: bool = false) -> void:
 	if is_busy() or scoops_open <= 0:
 		return
 	_mode = "gradual"
 	_mode_t = 0.0
 	last_restore = "gradual"
 	if _stand_in:
-		_stand_in.visible = true
-	print("HOLE gradual fill start scoops=", scoops_open)
+		_stand_in.visible = with_stand_in
+	print("HOLE gradual fill start scoops=", scoops_open, " stand_in=", with_stand_in)
 
 
-func begin_instant_fill() -> void:
+func begin_instant_fill(with_stand_in: bool = false) -> void:
 	if is_busy() or scoops_open <= 0:
 		return
 	_mode = "instant"
 	_mode_t = 0.0
 	last_restore = "instant"
-	print("HOLE instant fill (knock-through)")
+	if _stand_in:
+		_stand_in.visible = with_stand_in
+	print("HOLE instant fill (knock-through) stand_in=", with_stand_in)
 
 
 func _process(delta: float) -> void:
@@ -147,10 +149,10 @@ func _step_gradual(delta: float) -> void:
 
 func _step_instant(delta: float) -> void:
 	_mode_t += delta
-	if _mode_t < 0.22:
-		if _stand_in:
-			_stand_in.visible = true
-			_stand_in.position = Vector3(0.0, thickness * 0.22 - _mode_t * 2.6, 0.0)
+	if _stand_in and _stand_in.visible and _mode_t < 0.22:
+		_stand_in.position = Vector3(0.0, thickness * 0.22 - _mode_t * 2.6, 0.0)
+		return
+	if _mode_t < 0.08:
 		return
 	scoops_open = 0
 	_apply_visual()

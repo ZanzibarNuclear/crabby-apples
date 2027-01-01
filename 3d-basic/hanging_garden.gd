@@ -1,9 +1,9 @@
 class_name CrabbyGarden3D
 extends Node3D
 
-# Upper terrace with a shovel-dug round hole. First pass: three scoops,
-# then fill gradually (wriggle-out stand-in) and instantly (knock-through).
-# Camera sits on the face side (-Z). Two apples idle at the ends for scale.
+# Upper terrace with a shovel-dug round hole. Three scoops, then one apple
+# walks in, sticks (too narrow), wriggles out as the hole fills, then a
+# smash-through that restores instantly. Camera on the face side (-Z).
 
 const COLUMNS := 10
 const APPLE_WIDTH := 1.16
@@ -11,13 +11,14 @@ const BODY_HEIGHT := 0.56
 const GROUT := 0.024
 
 @export var follow_camera := true
-@export var cam_distance := 2.55
-@export var cam_height := 0.78
-@export var cam_look_y := 0.04
+@export var cam_distance := 3.35
+@export var cam_height := 0.95
+@export var cam_look_y := 0.18
 @export var cam_smooth := 4.2
 @export var hole_brick := 5
 @export var floor_gap := 3.35
 @export var floor_shift_cells := 5.0
+@export var apple_start_x := -1.72
 
 @onready var _apple: CrabbyApple3D = $CharacterBody3D
 @onready var _cam: Camera3D = $Camera3D
@@ -25,7 +26,6 @@ const GROUT := 0.024
 
 const TerraceHoleScript := preload("res://3d-basic/terrace_hole.gd")
 
-var _apple_b: CrabbyApple3D
 var _hole: Node3D
 var _fill: OmniLight3D
 var _rim: OmniLight3D
@@ -53,17 +53,7 @@ func _ready() -> void:
 	_apple.name = "AppleA"
 	_apple.splat_on_land = false
 	_apple.pace = true
-	_apple.configure_ledge(ledge_min, ledge_max, 0.0, -3.35, 1.0)
-	_apple_b = _apple.duplicate() as CrabbyApple3D
-	_apple_b.name = "AppleB"
-	add_child(_apple_b)
-	_apple_b.splat_on_land = false
-	_apple_b.pace = true
-	_apple_b.configure_ledge(ledge_min, ledge_max, 0.0, 3.35, -1.0)
-	_apple_b.desync_gait(0.41, 0.33)
-	_tint_body(_apple_b, Color(0.40, 0.07, 0.08))
-	_apple.set_partner(_apple_b)
-	_apple_b.set_partner(_apple)
+	_apple.configure_ledge(ledge_min, ledge_max, 0.0, apple_start_x, 1.0)
 	_fill = OmniLight3D.new()
 	_fill.name = "FaceFill"
 	_fill.light_color = Color(1.0, 0.96, 0.90)
@@ -83,7 +73,7 @@ func _ready() -> void:
 		_sun.shadow_enabled = true
 	if _cam:
 		_cam.current = true
-		_cam.fov = 36.0
+		_cam.fov = 38.0
 	_frame_hole(1.0)
 
 
@@ -199,12 +189,42 @@ func _install_hole(ledge: Node3D, cell: float, width: float, thickness: float) -
 	print("HOLE brick=", idx, " local=", brick.position)
 
 
-func _step_demo(delta: float) -> void:
+func _hole_top() -> Vector3:
 	if _hole == null:
+		return Vector3.ZERO
+	var p: Vector3 = _hole.global_position
+	return Vector3(p.x, 0.0, p.z)
+
+
+func _send_walk_to_hole() -> void:
+	var hx := _hole_top().x
+	_apple.pace = true
+	_apple.set_walk_script([
+		{"act": "walk", "tag": "to_hole", "sign": 1.0, "speed": 1.18, "to": hx},
+	])
+
+
+func _try_drop_in() -> bool:
+	if _apple == null or _hole == null or not _hole.is_through():
+		return false
+	if absf(_apple.global_position.x - _hole_top().x) > 0.20:
+		return false
+	_apple.fall_into_hole(_hole_top(), -0.32)
+	return true
+
+
+func _reset_apple() -> void:
+	var half := APPLE_WIDTH * float(COLUMNS) * 0.5
+	var margin := 0.70
+	_apple.reset_on_ledge(-half + margin, half - margin, 0.0, apple_start_x, 1.0, 0.0)
+
+
+func _step_demo(delta: float) -> void:
+	if _hole == null or _apple == null:
 		return
 	_demo_t += delta
 	if _demo == "wait":
-		if _demo_t >= 0.45:
+		if _demo_t >= 0.40:
 			_demo = "dig1"
 			_demo_t = 0.0
 			_hole.begin_dig()
@@ -213,42 +233,98 @@ func _step_demo(delta: float) -> void:
 			_demo = "open"
 			_demo_t = 0.0
 	elif _demo == "open":
-		if _demo_t >= 0.85:
-			_demo = "gradual"
+		if _demo_t >= 0.35:
+			_demo = "walk_in"
 			_demo_t = 0.0
-			_hole.begin_gradual_fill()
-	elif _demo == "gradual":
-		if not _hole.is_busy() and _hole.is_solid():
-			_demo = "rested"
+			_send_walk_to_hole()
+	elif _demo == "walk_in":
+		if _try_drop_in():
+			_demo = "drop_in"
 			_demo_t = 0.0
-	elif _demo == "rested":
-		if _demo_t >= 0.65:
+	elif _demo == "drop_in":
+		if _apple.is_stuck():
+			_demo = "stuck"
+			_demo_t = 0.0
+	elif _demo == "stuck":
+		if _demo_t >= 1.15:
+			_demo = "escape"
+			_demo_t = 0.0
+			_apple.begin_escape()
+			_hole.begin_gradual_fill(false)
+	elif _demo == "escape":
+		if not _apple.is_escaping() and _hole.is_solid():
+			_demo = "out"
+			_demo_t = 0.0
+			_apple.set_walk_script([
+				{"act": "turn", "sign": -1.0},
+				{"act": "walk", "tag": "clear", "sign": -1.0, "speed": 0.95, "to": apple_start_x},
+			])
+	elif _demo == "out":
+		if _apple.global_position.x <= apple_start_x + 0.12 or _demo_t >= 4.4:
 			_demo = "dig2"
 			_demo_t = 0.0
+			_apple.clear_walk_script()
 			_hole.begin_dig()
 	elif _demo == "dig2":
 		if not _hole.is_busy() and _hole.is_through():
 			_demo = "open2"
 			_demo_t = 0.0
 	elif _demo == "open2":
-		if _demo_t >= 0.45:
-			_demo = "instant"
+		if _demo_t >= 0.28:
+			_demo = "walk_in2"
 			_demo_t = 0.0
-			_hole.begin_instant_fill()
-	elif _demo == "instant":
-		if not _hole.is_busy() and _hole.is_solid():
-			_demo = "done"
+			_apple.set_walk_script([
+				{"act": "turn", "sign": 1.0},
+				{"act": "walk", "tag": "to_hole2", "sign": 1.0, "speed": 1.25, "to": _hole_top().x},
+			])
+	elif _demo == "walk_in2":
+		if _try_drop_in():
+			_demo = "drop_in2"
 			_demo_t = 0.0
-	elif _demo == "done":
-		if _demo_t >= 1.1:
+	elif _demo == "drop_in2":
+		if _apple.is_stuck():
+			_demo = "stuck2"
+			_demo_t = 0.0
+	elif _demo == "stuck2":
+		if _demo_t >= 0.70:
+			_demo = "smash"
+			_demo_t = 0.0
+			_apple.smash_through_hole(-floor_gap)
+	elif _demo == "smash":
+		if _apple.global_position.y < _hole.global_position.y - 0.22 and _hole.is_through() and not _hole.is_busy():
+			_hole.begin_instant_fill(false)
+		if not _apple.is_smashing_through() and not _apple.is_airborne() and not _hole.is_busy():
+			_demo = "landed"
+			_demo_t = 0.0
+	elif _demo == "landed":
+		if _demo_t >= 1.15:
 			_demo = "wait"
 			_demo_t = 0.0
+			_reset_apple()
 
 
 func _frame_hole(delta: float = 1.0) -> void:
-	var origin := Vector3.ZERO
+	var hole_pt := Vector3.ZERO
 	if _hole:
-		origin = _hole.follow_point()
+		hole_pt = _hole.follow_point()
+	var origin := hole_pt
+	var dist := cam_distance
+	var height := cam_height
+	if _apple:
+		var ap: Vector3 = _apple.follow_point()
+		var mode := _apple.hole_mode()
+		if mode == "stuck" or mode == "escape" or mode == "drop_in":
+			origin = ap.lerp(hole_pt, 0.18)
+			dist = 2.85
+			height = 1.02
+		elif mode == "smash" or _apple.is_airborne() or ap.y < hole_pt.y - 0.55:
+			origin = ap
+			dist = 3.70
+			height = 1.35
+		elif _demo.begins_with("walk") or _demo == "out":
+			origin = ap.lerp(hole_pt, 0.40)
+			dist = 3.45
+			height = 0.98
 	var k := 1.0
 	if cam_smooth > 0.0 and delta > 0.0 and delta < 1.0:
 		k = 1.0 - exp(-cam_smooth * delta)
@@ -258,7 +334,7 @@ func _frame_hole(delta: float = 1.0) -> void:
 		k = 1.0
 	_cam_origin = _cam_origin.lerp(origin, k)
 	var look := _cam_origin + Vector3(0.0, cam_look_y, 0.0)
-	var desired := Vector3(_cam_origin.x, _cam_origin.y + cam_height, -cam_distance)
+	var desired := Vector3(_cam_origin.x, _cam_origin.y + height, -dist)
 	if not _cam_pos.length_squared() > 0.0:
 		_cam_pos = desired
 	_cam_pos = _cam_pos.lerp(desired, k)
@@ -275,8 +351,6 @@ func _frame_hole(delta: float = 1.0) -> void:
 func _frame_pair(delta: float = 1.0) -> void:
 	var a: Vector3 = _apple.follow_point()
 	var b: Vector3 = a
-	if _apple_b:
-		b = _apple_b.follow_point()
 	var origin := 0.5 * (a + b)
 	var sep := absf(a.x - b.x)
 	var k := 1.0
