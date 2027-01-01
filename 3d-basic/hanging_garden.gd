@@ -1,9 +1,9 @@
 class_name CrabbyGarden3D
 extends Node3D
 
-# Two hanging-garden terraces. The apple walks one way, stops, walks the
-# other way, and goes straight off onto a second floor below (same bricks,
-# shifted in X). Camera stays in front of the face.
+# Two apples on the upper terrace. Scripted cue loop (not AI): head-on,
+# reverse at the ends, stop-bump, fast-fast, fast-slow, fast-stop. Bumps
+# use the capsule and physics. Camera frames both from the fascia.
 
 const COLUMNS := 10
 const APPLE_WIDTH := 1.16
@@ -11,10 +11,10 @@ const BODY_HEIGHT := 0.56
 const GROUT := 0.024
 
 @export var follow_camera := true
-@export var cam_distance := 4.6
-@export var cam_height := 1.28
-@export var cam_look_y := 0.40
-@export var cam_smooth := 5.5
+@export var cam_distance := 6.4
+@export var cam_height := 1.22
+@export var cam_look_y := 0.28
+@export var cam_smooth := 4.2
 @export var floor_gap := 3.35
 @export var floor_shift_cells := 5.0
 
@@ -22,10 +22,10 @@ const GROUT := 0.024
 @onready var _cam: Camera3D = $Camera3D
 @onready var _sun: DirectionalLight3D = $DirectionalLight3D
 
+var _apple_b: CrabbyApple3D
 var _fill: OmniLight3D
 var _rim: OmniLight3D
 var _cam_origin := Vector3.ZERO
-var _cam_face := Vector3(0.0, 0.0, -1.0)
 var _cam_pos := Vector3.ZERO
 var _cam_ready := false
 
@@ -41,25 +41,36 @@ func _ready() -> void:
 	_build_terrace("Floor", Vector3(shift, -floor_gap, 0.0), cell, width, thickness, COLUMNS,
 			Color(0.50, 0.36, 0.26), Color(0.44, 0.32, 0.24))
 	var margin := 0.70
-	var upper_min := -half + margin
-	var upper_max := half + 0.06
-	var lower_min := shift - half + 0.15
-	var lower_max := shift + half - 0.15
-	_apple.configure_ledge(upper_min, upper_max, 0.0, 0.0, -1.0)
-	_apple.set_drop_end(1.0, -floor_gap, lower_min, lower_max)
-	_apple.set_walk_script(_walk_script(upper_min, upper_max))
+	var ledge_min := -half + margin
+	var ledge_max := half - margin
+	_apple.name = "AppleA"
+	_apple.splat_on_land = false
+	_apple.loop_script = true
+	_apple.configure_ledge(ledge_min, ledge_max, 0.0, -3.35, 1.0)
+	_apple_b = _apple.duplicate() as CrabbyApple3D
+	_apple_b.name = "AppleB"
+	add_child(_apple_b)
+	_apple_b.splat_on_land = false
+	_apple_b.loop_script = true
+	_apple_b.configure_ledge(ledge_min, ledge_max, 0.0, 3.35, -1.0)
+	_apple_b.desync_gait(0.41, 0.33)
+	_tint_body(_apple_b, Color(0.40, 0.07, 0.08))
+	_apple.set_partner(_apple_b)
+	_apple_b.set_partner(_apple)
+	_apple.set_walk_script(_script_a(ledge_min, ledge_max))
+	_apple_b.set_walk_script(_script_b(ledge_min, ledge_max))
 	_fill = OmniLight3D.new()
 	_fill.name = "FaceFill"
 	_fill.light_color = Color(1.0, 0.96, 0.90)
 	_fill.light_energy = 1.35
-	_fill.omni_range = 7.0
+	_fill.omni_range = 9.0
 	_fill.shadow_enabled = false
 	add_child(_fill)
 	_rim = OmniLight3D.new()
 	_rim.name = "Rim"
 	_rim.light_color = Color(0.85, 0.90, 1.0)
 	_rim.light_energy = 0.55
-	_rim.omni_range = 6.0
+	_rim.omni_range = 8.0
 	add_child(_rim)
 	if _sun:
 		_sun.light_energy = 1.25
@@ -67,73 +78,132 @@ func _ready() -> void:
 		_sun.shadow_enabled = true
 	if _cam:
 		_cam.current = true
-		_cam.fov = 40.0
-	_frame_face(1.0)
+		_cam.fov = 38.0
+	_frame_pair(1.0)
 
 
-func _walk_script(_upper_min: float, upper_max: float) -> Array:
-	# One way, stop, the other way, then straight off the lip. No feint.
+func _script_a(ledge_min: float, ledge_max: float) -> Array:
+	# One readable loop. Sync at the lips so both charge together.
+	var left := ledge_min + 0.18
+	var right := ledge_max - 0.18
 	return [
-		{"act": "walk", "sign": -1.0, "to": -3.55},
-		{"act": "pause", "dur": 0.52},
+		{"act": "walk", "tag": "head_on", "sign": 1.0, "speed": 1.0, "until": "bump", "to": right},
+		{"act": "turn", "sign": -1.0},
+		{"act": "walk", "tag": "to_left", "sign": -1.0, "speed": 1.0, "to": left},
+		{"act": "sync"},
 		{"act": "turn", "sign": 1.0},
-		{"act": "drop", "sign": 1.0, "to": upper_max + 1.0},
+		{"act": "walk", "tag": "meet_again", "sign": 1.0, "speed": 1.0, "until": "bump", "to": right},
+		{"act": "turn", "sign": -1.0},
+		{"act": "walk", "tag": "set_stop", "sign": -1.0, "speed": 1.0, "to": -2.05},
+		{"act": "stop", "tag": "stopped", "until": "bump", "dur": 16.0},
+		{"act": "sync"},
+		{"act": "walk", "sign": -1.0, "speed": 1.55, "to": left},
+		{"act": "sync"},
+		{"act": "turn", "sign": 1.0},
+		{"act": "walk", "tag": "fast_fast", "sign": 1.0, "speed": 1.85, "until": "bump", "to": right},
+		{"act": "turn", "sign": -1.0},
+		{"act": "walk", "sign": -1.0, "speed": 1.55, "to": left},
+		{"act": "sync"},
+		{"act": "turn", "sign": 1.0},
+		{"act": "walk", "tag": "fast_slow", "sign": 1.0, "speed": 0.42, "until": "bump", "to": right},
+		{"act": "turn", "sign": -1.0},
+		{"act": "sync"},
+		{"act": "walk", "tag": "set_stop_fast", "sign": -1.0, "speed": 1.2, "to": -1.75},
+		{"act": "stop", "tag": "stopped_fast", "until": "bump", "dur": 16.0},
+		{"act": "sync"},
+		{"act": "walk", "sign": -1.0, "speed": 1.0, "to": -3.35},
+		{"act": "sync"},
+		{"act": "turn", "sign": 1.0},
 	]
+
+
+func _script_b(ledge_min: float, ledge_max: float) -> Array:
+	var left := ledge_min + 0.18
+	var right := ledge_max - 0.18
+	return [
+		{"act": "walk", "tag": "head_on", "sign": -1.0, "speed": 1.0, "until": "bump", "to": left},
+		{"act": "turn", "sign": 1.0},
+		{"act": "walk", "tag": "to_right", "sign": 1.0, "speed": 1.0, "to": right},
+		{"act": "sync"},
+		{"act": "turn", "sign": -1.0},
+		{"act": "walk", "tag": "meet_again", "sign": -1.0, "speed": 1.0, "until": "bump", "to": left},
+		{"act": "turn", "sign": 1.0},
+		{"act": "walk", "tag": "go_edge", "sign": 1.0, "speed": 1.0, "to": right},
+		{"act": "turn", "sign": -1.0},
+		{"act": "walk", "tag": "hit_stopped", "sign": -1.0, "speed": 1.0, "until": "bump", "to": left},
+		{"act": "sync"},
+		{"act": "turn", "sign": 1.0},
+		{"act": "walk", "sign": 1.0, "speed": 1.55, "to": right},
+		{"act": "sync"},
+		{"act": "turn", "sign": -1.0},
+		{"act": "walk", "tag": "fast_fast", "sign": -1.0, "speed": 1.85, "until": "bump", "to": left},
+		{"act": "turn", "sign": 1.0},
+		{"act": "walk", "sign": 1.0, "speed": 1.55, "to": right},
+		{"act": "sync"},
+		{"act": "turn", "sign": -1.0},
+		{"act": "walk", "tag": "fast_slow", "sign": -1.0, "speed": 1.85, "until": "bump", "to": left},
+		{"act": "turn", "sign": 1.0},
+		{"act": "sync"},
+		{"act": "walk", "sign": 1.0, "speed": 1.35, "to": right},
+		{"act": "turn", "sign": -1.0},
+		{"act": "walk", "tag": "fast_stop", "sign": -1.0, "speed": 1.9, "until": "bump", "to": left},
+		{"act": "sync"},
+		{"act": "turn", "sign": 1.0},
+		{"act": "walk", "sign": 1.0, "speed": 1.0, "to": 3.35},
+		{"act": "sync"},
+		{"act": "turn", "sign": -1.0},
+	]
+
+
+func _tint_body(apple: CrabbyApple3D, color: Color) -> void:
+	var body := apple.find_child("Body", true, false) as MeshInstance3D
+	if body == null:
+		return
+	var src: Material = body.get_active_material(0)
+	var mat: StandardMaterial3D
+	if src is StandardMaterial3D:
+		mat = (src as StandardMaterial3D).duplicate()
+	else:
+		mat = StandardMaterial3D.new()
+	mat.albedo_color = color
+	body.material_override = mat
 
 
 func _process(delta: float) -> void:
 	if not follow_camera or _cam == null or _apple == null:
 		return
-	_frame_face(delta)
+	_frame_pair(delta)
 
 
-func _frame_face(delta: float = 1.0) -> void:
-	var origin: Vector3 = _apple.follow_point()
-	var face: Vector3 = _apple.face_dir()
-	if face.length_squared() < 1e-6:
-		face = Vector3(0, 0, -1)
-	face = face.normalized()
+func _frame_pair(delta: float = 1.0) -> void:
+	var a: Vector3 = _apple.follow_point()
+	var b: Vector3 = a
+	if _apple_b:
+		b = _apple_b.follow_point()
+	var origin := 0.5 * (a + b)
+	var sep := absf(a.x - b.x)
 	var k := 1.0
 	if cam_smooth > 0.0 and delta > 0.0 and delta < 1.0:
 		k = 1.0 - exp(-cam_smooth * delta)
 	if not _cam_ready:
 		_cam_origin = origin
-		_cam_face = face
 		_cam_ready = true
 		k = 1.0
 	_cam_origin = _cam_origin.lerp(origin, k)
-	_cam_face = _cam_face.lerp(face, k)
-	if _cam_face.length_squared() > 1e-6:
-		_cam_face = _cam_face.normalized()
-	var look_y := cam_look_y
-	var dist := cam_distance
-	var height := cam_height
-	if _apple.is_airborne():
-		look_y = cam_look_y - 0.85
-		dist = cam_distance + 2.3
-		height = cam_height + 0.35
-	elif _apple.is_chunked():
-		look_y = 0.04
-		dist = cam_distance - 0.9
-		height = 0.70
-	elif _apple.is_splatting() or _apple.is_splatted():
-		look_y = 0.12
-		dist = cam_distance - 0.35
-		height = 0.95
-	var look := _cam_origin + Vector3(0.0, look_y, 0.0)
-	var desired := _cam_origin + _cam_face * dist + Vector3(0.0, height, 0.0)
+	var dist := cam_distance + clampf(sep * 0.22, 0.0, 2.6)
+	var look := _cam_origin + Vector3(0.0, cam_look_y, 0.0)
+	var desired := Vector3(_cam_origin.x, _cam_origin.y + cam_height, dist)
 	if not _cam_pos.length_squared() > 0.0:
 		_cam_pos = desired
 	_cam_pos = _cam_pos.lerp(desired, k)
 	_cam.global_position = _cam_pos
 	_cam.look_at(look, Vector3.UP)
 	if _sun:
-		var key_from := _cam_origin + _cam_face * 2.8 + Vector3(0.0, 2.5, 0.0) + _apple.global_transform.basis.x * 1.3
-		_sun.look_at_from_position(key_from, look, Vector3.UP)
+		_sun.look_at_from_position(look + Vector3(1.4, 2.6, 3.2), look, Vector3.UP)
 	if _fill:
-		_fill.global_position = _cam_origin + _cam_face * 2.1 + Vector3(0.0, 0.85, 0.0)
+		_fill.global_position = look + Vector3(0.0, 0.9, 2.4)
 	if _rim:
-		_rim.global_position = _cam_origin - _cam_face * 2.4 + Vector3(0.0, 1.6, 0.0)
+		_rim.global_position = look + Vector3(-1.6, 1.5, -2.2)
 
 
 func _build_terrace(tname: String, origin: Vector3, cell: float, width: float, thickness: float, columns: int, warm: Color, cool: Color) -> void:

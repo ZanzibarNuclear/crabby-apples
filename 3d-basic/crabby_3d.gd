@@ -15,10 +15,9 @@ extends CharacterBody3D
 # (bounce / pitch / roll) from that gait; the camera follows a terrace
 # point so the view does not shake. Pace is stop-and-go at mixed speeds.
 #
-# Scripted walk on the upper ledge (one way, stop, the other way), then
-# walks straight off onto a second floor below. Fall: gravity, legs flail.
-# On land the legs snap, the body squashes, holds as a pancake, then a
-# chunk pile that lingers before it soaks into the floor.
+# Scripted walk, including a two-apple bump loop on the terrace. Motion on
+# the ledge uses the capsule and move_and_collide so bumps are real physics
+# reactions. Fall / splat path is unchanged.
 #
 # Godot 4 bone pose is absolute. Compose rest * extra.
 
@@ -49,6 +48,9 @@ extends CharacterBody3D
 @export var pace := true
 @export var walk_speed := 0.72
 @export var turn_seconds := 0.5
+@export var loop_script := false
+@export var bump_push := 0.62
+@export var bump_impact := 0.85
 @export var foot_drop := 0.128
 @export var ledge_top_y := 0.0
 
@@ -118,6 +120,14 @@ var _flesh_mat: StandardMaterial3D
 var _juice_mat: StandardMaterial3D
 var _stain_mat: StandardMaterial3D
 var _eye_mat: Material
+var _partner: CrabbyApple3D
+var _bumped := false
+var _bump_vx := 0.0
+var _bump_cool := 0.0
+var _hit_pitch := 0.0
+var _hit_roll := 0.0
+var bump_count := 0
+var last_bump_impact := 0.0
 
 # Irregular threatening pace: creep, stare, lunge, hitch, walk, pause, burst, slow.
 const _BEAT_SPEED := [0.40, 0.0, 1.42, 0.0, 0.86, 0.0, 1.28, 0.46]
@@ -173,9 +183,7 @@ func _ready() -> void:
 	_flail_hz_mul["FR"] = 1.08
 	_flail_hz_mul["BL"] = 0.93
 	_flail_hz_mul["BR"] = 1.14
-	collision_layer = 0
-	collision_mask = 0
-	motion_mode = MOTION_MODE_FLOATING
+	_enable_bump_body()
 	_visual = get_node_or_null("crabby_apple") as Node3D
 	if _visual == null:
 		_visual = find_child("crabby_apple", true, false) as Node3D
@@ -199,6 +207,36 @@ func _ready() -> void:
 		_eye_mat = eye_fb
 
 
+func _enable_bump_body() -> void:
+	collision_layer = 2
+	collision_mask = 2
+	motion_mode = MOTION_MODE_FLOATING
+	axis_lock_linear_y = true
+	axis_lock_linear_z = true
+	safe_margin = 0.05
+	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col:
+		col.disabled = false
+
+
+func set_partner(other: CrabbyApple3D) -> void:
+	_partner = other
+
+
+func script_busy() -> bool:
+	return not _script.is_empty() and _script_i >= 0 and _script_i < _script.size()
+
+
+func is_waiting_sync() -> bool:
+	return _cue_act() == "sync"
+
+
+func desync_gait(t_off: float, gait_off: float) -> void:
+	_t += t_off
+	_gait_t += gait_off
+	_beat_i = (_beat_i + 3) % _BEAT_SPEED.size()
+
+
 func configure_ledge(min_x: float, max_x: float, z: float, start_x: float = 1.0e8, start_sign: float = 1.0) -> void:
 	_ledge_min_x = min_x
 	_ledge_max_x = max_x
@@ -213,6 +251,7 @@ func configure_ledge(min_x: float, max_x: float, z: float, start_x: float = 1.0e
 	rotation = Vector3(0.0, _heading_yaw, 0.0)
 	var x := min_x if start_x > 1.0e7 else start_x
 	position = Vector3(x, ledge_top_y, z)
+	force_update_transform()
 	print("PACE ledge x=", min_x, "..", max_x, " start=", x, " sign=", _walk_sign, " z=", z, " yaw=", _heading_yaw)
 
 
@@ -253,13 +292,16 @@ func _enter_cue() -> void:
 	if c.is_empty():
 		return
 	var act := str(c.get("act", ""))
-	print("WALK cue=", _script_i, " act=", act, " x=", snappedf(global_position.x, 0.01))
+	var tag := str(c.get("tag", ""))
+	print("WALK cue=", _script_i, " act=", act, " tag=", tag, " x=", snappedf(global_position.x, 0.01))
+	if str(c.get("until", "")) == "bump":
+		_bumped = false
 	if act == "turn":
 		var new_sign := -_walk_sign
 		if c.has("sign"):
 			new_sign = float(c["sign"])
 		_begin_turn(new_sign)
-	elif act == "pause":
+	elif act == "pause" or act == "stop" or act == "sync":
 		_speed_target = 0.0
 	elif act == "walk" or act == "drop":
 		if c.has("sign"):
@@ -271,6 +313,10 @@ func _enter_cue() -> void:
 func _next_cue() -> void:
 	_script_i += 1
 	if _script_i < _script.size():
+		_enter_cue()
+	elif loop_script and not _script.is_empty():
+		_script_i = 0
+		print("WALK SCRIPT loop")
 		_enter_cue()
 	else:
 		print("WALK SCRIPT done")
@@ -289,6 +335,12 @@ func _cue_allows_drop() -> bool:
 	return _script.is_empty() and _drop_end_sign != 0.0
 
 
+func _cue_speed() -> float:
+	if not _cue().has("speed"):
+		return -1.0
+	return float(_cue()["speed"])
+
+
 func _tick_script(delta: float) -> void:
 	if _script.is_empty() or _airborne or _script_i >= _script.size():
 		return
@@ -298,12 +350,25 @@ func _tick_script(delta: float) -> void:
 	if act == "turn":
 		if not _turning:
 			_next_cue()
-	elif act == "pause":
+	elif act == "sync":
+		_speed_target = 0.0
+		if _partner != null and _partner.is_waiting_sync():
+			if get_instance_id() < _partner.get_instance_id():
+				_partner._next_cue()
+				_next_cue()
+	elif act == "pause" or act == "stop":
 		_speed_target = 0.0
 		_speed_mul = lerpf(_speed_mul, 0.0, 1.0 - exp(-8.0 * delta))
-		if _cue_t >= float(c.get("dur", 0.55)):
+		if str(c.get("until", "")) == "bump" and _bumped:
+			_bumped = false
+			_next_cue()
+		elif _cue_t >= float(c.get("dur", 0.55)):
 			_next_cue()
 	elif act == "walk" or act == "drop":
+		if str(c.get("until", "")) == "bump" and _bumped:
+			_bumped = false
+			_next_cue()
+			return
 		var to := float(c.get("to", _ledge_max_x if _walk_sign > 0.0 else _ledge_min_x))
 		if act == "drop":
 			to = _ledge_max_x + 1.0 if _drop_end_sign > 0.0 else _ledge_min_x - 1.0
@@ -643,15 +708,32 @@ func _update_jostle() -> void:
 
 
 func _apply_heading_and_jostle() -> void:
-	rotation = Vector3(_jostle_pitch, _heading_yaw, _jostle_roll)
+	rotation = Vector3(_jostle_pitch + _hit_pitch, _heading_yaw, _jostle_roll + _hit_roll)
 	global_position.y = ledge_top_y + _bounce_y
+
+
+func _decay_hit(delta: float) -> void:
+	_hit_pitch = lerpf(_hit_pitch, 0.0, 1.0 - exp(-7.0 * delta))
+	_hit_roll = lerpf(_hit_roll, 0.0, 1.0 - exp(-7.0 * delta))
+	_bump_cool = maxf(0.0, _bump_cool - delta)
+
+
+func _cue_is_walk() -> bool:
+	var act := _cue_act()
+	return act == "walk" or act == "drop"
 
 
 func _pace_on_ledge(delta: float) -> void:
 	if _skel == null:
 		return
-	_advance_beats(delta)
-	global_position.x += _walk_sign * walk_speed * _speed_mul * delta
+	var cue_spd := _cue_speed()
+	if cue_spd < 0.0:
+		_advance_beats(delta)
+	else:
+		_speed_target = cue_spd
+		var rate := 10.0 if _speed_target > _speed_mul + 0.05 else 6.5
+		_speed_mul = lerpf(_speed_mul, _speed_target, 1.0 - exp(-rate * delta))
+	_slide_on_ledge(delta, true)
 	if _walk_sign > 0.0 and global_position.x >= _ledge_max_x:
 		if _cue_allows_drop():
 			_walk_off()
@@ -664,8 +746,88 @@ func _pace_on_ledge(delta: float) -> void:
 			return
 		if _script.is_empty():
 			_begin_turn(1.0)
+
+
+func capsule_radius() -> float:
+	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col and col.shape is CapsuleShape3D:
+		return (col.shape as CapsuleShape3D).radius
+	return 0.37
+
+
+func _slide_on_ledge(delta: float, walking: bool) -> void:
+	var walk_vx := 0.0
+	if walking:
+		walk_vx = _walk_sign * walk_speed * _speed_mul
+	_bump_vx *= exp(-5.4 * delta)
+	if absf(_bump_vx) < 0.02:
+		_bump_vx = 0.0
+	var motion := Vector3((walk_vx + _bump_vx) * delta, 0.0, 0.0)
+	motion = _clip_against_partner(motion)
+	var hit := move_and_collide(motion)
+	if hit:
+		_on_move_hit(hit)
 	if not _airborne:
 		global_position.x = clampf(global_position.x, _ledge_min_x, _ledge_max_x)
+
+
+func _clip_against_partner(motion: Vector3) -> Vector3:
+	if _partner == null or not is_instance_valid(_partner):
+		return motion
+	var min_sep := capsule_radius() + _partner.capsule_radius() + safe_margin
+	var dx := _partner.global_position.x - global_position.x
+	var away := -signf(dx)
+	if away == 0.0:
+		away = -_walk_sign
+	if absf(dx) < min_sep:
+		global_position.x += away * (min_sep - absf(dx) + 0.01)
+		_register_bump(_partner)
+		if signf(motion.x) != away and absf(motion.x) > 0.0:
+			motion.x = 0.0
+		return motion
+	var next_dx := _partner.global_position.x - (global_position.x + motion.x)
+	if absf(next_dx) < min_sep and signf(motion.x) == signf(dx):
+		var allowed := absf(dx) - min_sep
+		motion.x = signf(dx) * maxf(0.0, allowed)
+		_register_bump(_partner)
+	return motion
+
+
+func _register_bump(other: CrabbyApple3D) -> void:
+	if other == null:
+		return
+	var impact := absf(_walk_sign * walk_speed * _speed_mul) + absf(other._walk_sign * other.walk_speed * other._speed_mul)
+	_apply_bump(other, signf(global_position.x - other.global_position.x), impact)
+	other._apply_bump(self, signf(other.global_position.x - global_position.x), impact)
+
+
+func _apply_bump(other: CrabbyApple3D, away: float, impact: float) -> void:
+	if _bump_cool > 0.0:
+		return
+	if away == 0.0:
+		away = -_walk_sign
+	_bump_cool = 0.32
+	_bump_vx += away * (bump_push + bump_impact * impact)
+	_bump_vx = clampf(_bump_vx, -3.2, 3.2)
+	_hit_pitch = -0.28 * away
+	_hit_roll = 0.20 * away
+	_bumped = true
+	bump_count += 1
+	last_bump_impact = impact
+	print("BUMP ", name, " vs ", other.name, " x=", snappedf(global_position.x, 0.01),
+			" sep=", snappedf(absf(global_position.x - other.global_position.x), 0.02),
+			" impact=", snappedf(impact, 0.02), " push=", snappedf(_bump_vx, 0.02))
+
+
+func _on_move_hit(hit: KinematicCollision3D) -> void:
+	var other := hit.get_collider() as CrabbyApple3D
+	if other == null:
+		return
+	_register_bump(other)
+	var n := hit.get_normal()
+	var leftover := hit.get_remainder().slide(n)
+	if leftover.length_squared() > 1e-8:
+		move_and_collide(leftover)
 
 
 func _walk_off() -> void:
@@ -1330,13 +1492,19 @@ func _process(delta: float) -> void:
 		set_jaw_closed(closed)
 		if pace:
 			var act := _cue_act()
+			var walking := _cue_is_walk() and not _turning
 			if _turning or act == "turn":
 				if _turning:
 					_step_turn(delta)
-			elif act == "pause":
-				pass
-			else:
+				_slide_on_ledge(delta, false)
+			elif act == "pause" or act == "stop" or act == "sync" or act == "":
+				_speed_target = 0.0
+				_speed_mul = lerpf(_speed_mul, 0.0, 1.0 - exp(-8.0 * delta))
+				_slide_on_ledge(delta, false)
+			elif walking:
 				_pace_on_ledge(delta)
+			else:
+				_slide_on_ledge(delta, false)
 			_tick_script(delta)
 		if _airborne:
 			var chomp_air := chomp_hz * 1.55
@@ -1346,6 +1514,7 @@ func _process(delta: float) -> void:
 			if pace:
 				if _speed_mul > 0.05:
 					_gait_t += delta * _speed_mul
+				_decay_hit(delta)
 				_update_jostle()
 				_apply_heading_and_jostle()
 				_center_on_ledge()
