@@ -59,6 +59,7 @@ extends CharacterBody3D
 @export var trip_s := 0.34
 @export var recover_s := 0.48
 @export var slip_s := 0.42
+@export var climb_speed := 1.08
 
 const _ALL_LEGS := ["FL", "FR", "BL", "BR"]
 
@@ -142,6 +143,11 @@ var _hole_t := 0.0
 var _trip_sign := 1.0
 var _trip_vx := 0.0
 var _drop_phase := ""
+var _climb_mode := ""
+var _climb_grab := Vector3.ZERO
+var _climb_dest_y := 0.0
+var _climb_walk_z := 0.0
+var _climb_t := 0.0
 
 # Irregular threatening pace: creep, stare, lunge, hitch, walk, pause, burst, slow.
 const _BEAT_SPEED := [0.40, 0.0, 1.42, 0.0, 0.86, 0.0, 1.28, 0.46]
@@ -294,6 +300,32 @@ func clear_walk_script() -> void:
 
 func hole_mode() -> String:
 	return _hole_mode
+
+
+func climb_phase() -> String:
+	return _climb_mode
+
+
+func is_climbing() -> bool:
+	return _climb_mode != ""
+
+
+func begin_climb(grab: Vector3, dest_y: float, walk_z: float) -> void:
+	clear_walk_script()
+	_turning = false
+	_airborne = false
+	_settling = false
+	_hole_mode = ""
+	_climb_mode = "to_shaft"
+	_climb_grab = Vector3(grab.x, dest_y, grab.z)
+	_climb_dest_y = dest_y
+	_climb_walk_z = walk_z
+	_climb_t = 0.0
+	_speed_mul = 0.55
+	_speed_target = 0.0
+	print("CLIMB to_shaft x=", snappedf(global_position.x, 0.02), " ->", snappedf(grab.x, 0.02),
+			" z=", snappedf(global_position.z, 0.02), " ->", snappedf(grab.z, 0.02),
+			" y=", snappedf(global_position.y, 0.02), " dest_y=", snappedf(dest_y, 0.02))
 
 
 func is_stuck() -> bool:
@@ -785,8 +817,8 @@ func follow_point() -> Vector3:
 	if _body_mi and (_dropping_body or _squashing or _splatted):
 		var a: AABB = _body_mi.global_transform * _body_mi.get_aabb()
 		return Vector3(a.get_center().x, a.get_center().y, _ledge_z)
-	if _airborne or _hole_mode != "":
-		return Vector3(global_position.x, global_position.y + 0.22, _ledge_z)
+	if _airborne or _hole_mode != "" or _climb_mode != "":
+		return Vector3(global_position.x, global_position.y + 0.22, global_position.z)
 	return Vector3(global_position.x, ledge_top_y, _ledge_z)
 
 
@@ -1797,10 +1829,87 @@ func _step_smash(delta: float) -> void:
 		_land()
 
 
+func _pose_climb(t: float) -> void:
+	if _skel == null:
+		return
+	var toward := 0.09
+	for prefix in _ALL_LEGS:
+		var rest: Vector3 = _rest_ank_char[prefix]
+		var side := 0.0 if prefix.ends_with("L") else 0.5
+		var phi := (t * 1.28 + side) * TAU
+		var lift := 0.11 * maxf(0.0, sin(phi))
+		var reach := 0.05 * sin(phi)
+		var target_local := Vector3(rest.x * 0.85, rest.y + lift + reach, rest.z + toward)
+		_ik_leg(prefix, to_global(target_local))
+
+
+func _set_climb_phase(phase: String) -> void:
+	if _climb_mode == phase:
+		return
+	_climb_mode = phase
+	print("CLIMB ", phase, " y=", snappedf(global_position.y, 0.02),
+			" x=", snappedf(global_position.x, 0.02), " z=", snappedf(global_position.z, 0.02))
+
+
+func _step_climb(delta: float) -> void:
+	_climb_t += delta
+	_heading_yaw = lerp_angle(_heading_yaw, 0.0, 1.0 - exp(-6.0 * delta))
+	if _climb_mode == "to_shaft":
+		global_position.x = lerpf(global_position.x, _climb_grab.x, 1.0 - exp(-5.5 * delta))
+		global_position.z = lerpf(global_position.z, _climb_grab.z, 1.0 - exp(-5.5 * delta))
+		global_position.y = ledge_top_y
+		rotation = Vector3(deg_to_rad(4.0), _heading_yaw, 0.0)
+		_speed_mul = 0.45
+		pose_gait(_gait_t)
+		_gait_t += delta * 0.8
+		if absf(global_position.x - _climb_grab.x) < 0.04 and absf(global_position.z - _climb_grab.z) < 0.04:
+			global_position.x = _climb_grab.x
+			global_position.z = _climb_grab.z
+			_set_climb_phase("climb")
+	elif _climb_mode == "climb":
+		global_position.x = _climb_grab.x
+		global_position.z = _climb_grab.z
+		var dir := signf(_climb_dest_y - global_position.y)
+		if dir == 0.0:
+			dir = 1.0
+		global_position.y += dir * climb_speed * delta
+		var arrived := (dir > 0.0 and global_position.y >= _climb_dest_y) or (dir < 0.0 and global_position.y <= _climb_dest_y)
+		if arrived:
+			global_position.y = _climb_dest_y
+			_set_climb_phase("to_walk")
+		rotation = Vector3(deg_to_rad(9.0), _heading_yaw, 0.0)
+		_pose_climb(_climb_t)
+	elif _climb_mode == "to_walk":
+		global_position.y = _climb_dest_y
+		global_position.x = _climb_grab.x
+		global_position.z = lerpf(global_position.z, _climb_walk_z, 1.0 - exp(-5.2 * delta))
+		rotation = Vector3(0.0, _heading_yaw, 0.0)
+		_speed_mul = 0.40
+		pose_gait(_gait_t)
+		_gait_t += delta * 0.7
+		if absf(global_position.z - _climb_walk_z) < 0.035:
+			global_position.z = _climb_walk_z
+			global_position.y = _climb_dest_y
+			ledge_top_y = _climb_dest_y
+			_ledge_z = _climb_walk_z
+			_climb_mode = ""
+			_speed_mul = 0.0
+			_heading_yaw = _yaw_for(_walk_sign)
+			rotation = Vector3(0.0, _heading_yaw, 0.0)
+			print("CLIMB done y=", snappedf(global_position.y, 0.02), " z=", snappedf(global_position.z, 0.02))
+
+
 func _process(delta: float) -> void:
 	if _skel == null or _jaw_idx < 0:
 		return
 	_t += delta
+	if _climb_mode != "":
+		var closed := 0.5 * (1.0 - cos(_t * TAU * chomp_hz * 1.15))
+		set_jaw_closed(closed)
+		_step_climb(delta)
+		if _skel:
+			_skel.force_update_all_bone_transforms()
+		return
 	if _hole_mode != "":
 		_step_hole(delta)
 		if _skel:
