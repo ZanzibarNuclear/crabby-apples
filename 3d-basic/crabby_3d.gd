@@ -56,6 +56,9 @@ extends CharacterBody3D
 @export var wriggle_s := 5.0
 @export var climb_out_s := 1.85
 @export var stuck_sink := 0.26
+@export var trip_s := 0.34
+@export var recover_s := 0.48
+@export var slip_s := 0.42
 
 const _ALL_LEGS := ["FL", "FR", "BL", "BR"]
 
@@ -136,6 +139,9 @@ var _hole_center := Vector3.ZERO
 var _stuck_y := 0.0
 var _hole_surface_y := 0.0
 var _hole_t := 0.0
+var _trip_sign := 1.0
+var _trip_vx := 0.0
+var _drop_phase := ""
 
 # Irregular threatening pace: creep, stare, lunge, hitch, walk, pause, burst, slow.
 const _BEAT_SPEED := [0.40, 0.0, 1.42, 0.0, 0.86, 0.0, 1.28, 0.46]
@@ -302,26 +308,35 @@ func is_smashing_through() -> bool:
 	return _hole_mode == "smash"
 
 
+func drop_phase() -> String:
+	return _drop_phase
+
+
 func fall_into_hole(center: Vector3, stuck_y: float = 1.0e8) -> void:
 	clear_walk_script()
 	_turning = false
 	_airborne = false
 	_settling = false
 	_hole_mode = "drop_in"
+	_drop_phase = "trip"
 	_hole_center = center
 	_hole_surface_y = ledge_top_y
 	if stuck_y > 1.0e7:
 		stuck_y = _hole_surface_y - _body_bottom_local - stuck_sink
 	_stuck_y = stuck_y
 	_hole_t = 0.0
-	_vel_y = 0.10
-	_speed_mul = 0.0
+	_vel_y = 0.0
+	_trip_sign = signf(center.x - global_position.x)
+	if _trip_sign == 0.0:
+		_trip_sign = _walk_sign
+	_trip_vx = _trip_sign * walk_speed * maxf(_speed_mul, 0.70)
+	_speed_mul = 0.72
 	_speed_target = 0.0
 	_flail_t = 0.0
 	if _visual:
 		_visual.scale = Vector3.ONE
-	print("HOLE drop-in x=", snappedf(global_position.x, 0.01), " toward=", snappedf(center.x, 0.01),
-			" stuck_y=", snappedf(_stuck_y, 0.01))
+	print("HOLE trip x=", snappedf(global_position.x, 0.01), " rim=", snappedf(center.x, 0.01),
+			" vx=", snappedf(_trip_vx, 0.02), " stuck_y=", snappedf(_stuck_y, 0.01))
 
 
 func begin_escape() -> void:
@@ -352,6 +367,7 @@ func smash_through_hole(land_y: float) -> void:
 
 func reset_on_ledge(min_x: float, max_x: float, z: float, start_x: float, start_sign: float, top_y: float) -> void:
 	_hole_mode = ""
+	_drop_phase = ""
 	_airborne = false
 	_settling = false
 	_hole_t = 0.0
@@ -1590,24 +1606,141 @@ func _step_hole(delta: float) -> void:
 
 
 func _step_drop_in(delta: float) -> void:
-	global_position.x = lerpf(global_position.x, _hole_center.x, 1.0 - exp(-7.5 * delta))
-	global_position.z = lerpf(global_position.z, _hole_center.z, 1.0 - exp(-6.0 * delta))
-	_vel_y -= gravity * 0.82 * delta
+	global_position.z = lerpf(global_position.z, _hole_center.z, 1.0 - exp(-4.5 * delta))
+	var t0 := trip_s
+	var t1 := t0 + recover_s
+	var t2 := t1 + slip_s
+	if _hole_t < t0:
+		_step_trip(delta, clampf(_hole_t / maxf(t0, 0.05), 0.0, 1.0))
+	elif _hole_t < t1:
+		_step_recover(delta, clampf((_hole_t - t0) / maxf(recover_s, 0.05), 0.0, 1.0))
+	elif _hole_t < t2:
+		_step_slip(delta, clampf((_hole_t - t1) / maxf(slip_s, 0.05), 0.0, 1.0))
+	else:
+		_step_sink(delta)
+
+
+func _ease(u: float) -> float:
+	u = clampf(u, 0.0, 1.0)
+	return u * u * (3.0 - 2.0 * u)
+
+
+func _trip_roll(fwd_deg: float) -> float:
+	# Negative Z when walking +X drops the leading (+X) side into the hole.
+	return -_trip_sign * deg_to_rad(fwd_deg)
+
+
+func _set_drop_phase(phase: String) -> void:
+	if _drop_phase == phase:
+		return
+	_drop_phase = phase
+	print("HOLE ", phase, " x=", snappedf(global_position.x, 0.02), " y=", snappedf(global_position.y, 0.02),
+			" pitch_z=", snappedf(rad_to_deg(rotation.z), 0.1))
+
+
+func _step_trip(delta: float, u: float) -> void:
+	_set_drop_phase("trip")
+	var e := _ease(u)
+	# Foot catches the lip; body pitches forward, still carrying walk speed.
+	_trip_vx = lerpf(_trip_vx, _trip_sign * 0.22, 1.0 - exp(-5.5 * delta))
+	global_position.x += _trip_vx * delta
+	global_position.y = _hole_surface_y - 0.045 * e
+	rotation = Vector3(deg_to_rad(7.0) * e, _heading_yaw, _trip_roll(22.0 * e))
+	_speed_mul = 0.85
+	_pose_trip(_flail_t, e)
+
+
+func _step_recover(delta: float, u: float) -> void:
+	_set_drop_phase("recover")
+	var e := _ease(u)
+	# Lean back, try to sit on the trailing legs. Momentum barely reverses.
+	_trip_vx = lerpf(_trip_vx, -_trip_sign * 0.10, 1.0 - exp(-6.0 * delta))
+	global_position.x += _trip_vx * delta
+	global_position.y = _hole_surface_y - lerpf(0.045, -0.016, e)
+	var fwd := lerpf(22.0, -16.0, e)
+	rotation = Vector3(deg_to_rad(lerpf(7.0, -9.0, e)), _heading_yaw, _trip_roll(fwd))
+	_speed_mul = 0.40
+	_pose_recover(_flail_t, e)
+
+
+func _step_slip(delta: float, u: float) -> void:
+	_set_drop_phase("slip")
+	var e := _ease(u)
+	# Recovery loses. Forward carry dumps the body over the rim; no hop.
+	_trip_vx = lerpf(_trip_vx, _trip_sign * 0.85, 1.0 - exp(-4.2 * delta))
+	global_position.x += _trip_vx * delta
+	global_position.x = lerpf(global_position.x, _hole_center.x, 0.18 * e)
+	_vel_y -= gravity * 0.55 * e * delta
 	global_position.y += _vel_y * delta
+	var floor_y := _hole_surface_y - 0.04 - 0.38 * e * e
+	if global_position.y > floor_y:
+		global_position.y = floor_y
+	var fwd := lerpf(-16.0, 24.0, e)
+	_heading_yaw = lerp_angle(_heading_yaw, 0.0, 1.0 - exp(-3.2 * delta))
+	rotation = Vector3(deg_to_rad(lerpf(-9.0, 10.0, e)), _heading_yaw, _trip_roll(fwd))
+	_speed_mul = 0.0
+	if e < 0.42:
+		_pose_recover(_flail_t, 1.0 - e)
+	else:
+		_pose_dangle(_flail_t)
+
+
+func _step_sink(delta: float) -> void:
+	_set_drop_phase("sink")
 	_face_forward(delta)
+	global_position.x = lerpf(global_position.x, _hole_center.x, 1.0 - exp(-6.5 * delta))
+	global_position.z = lerpf(global_position.z, _hole_center.z, 1.0 - exp(-6.0 * delta))
+	_vel_y -= gravity * 0.90 * delta
+	global_position.y += _vel_y * delta
 	var span := maxf(_hole_surface_y - _stuck_y, 0.05)
 	var u := clampf((_hole_surface_y - global_position.y) / span, 0.0, 1.0)
-	rotation = Vector3(deg_to_rad(4.0) * u, _heading_yaw, 0.0)
+	rotation = Vector3(deg_to_rad(4.0) * (1.0 - u), _heading_yaw, _trip_roll(22.0 * (1.0 - u)))
 	_pose_dangle(_flail_t)
 	if global_position.y <= _stuck_y:
 		global_position.y = _stuck_y
 		global_position.x = _hole_center.x
 		global_position.z = _hole_center.z
 		_vel_y = 0.0
+		_drop_phase = "stuck"
 		_hole_mode = "stuck"
 		_hole_t = 0.0
 		print("HOLE stuck y=", snappedf(global_position.y, 0.01), " body_bottom=",
 				snappedf(global_position.y + _body_bottom_local, 0.01))
+
+
+func _lead_leg(prefix: String) -> bool:
+	var rest: Vector3 = _rest_ank_char[prefix]
+	return rest.x * _trip_sign > 0.0
+
+
+func _pose_trip(t: float, u: float) -> void:
+	if _skel == null:
+		return
+	var rim_x := _hole_center.x - _trip_sign * 0.40
+	for prefix in _ALL_LEGS:
+		var rest: Vector3 = _heading_to_global(_rest_ank_char[prefix])
+		var target: Vector3
+		if _lead_leg(prefix):
+			target = Vector3(lerpf(rest.x, rim_x, 0.55 + 0.28 * u), rest.y - 0.02 * u, rest.z)
+		else:
+			var phi := (t * 3.4 + float(_flail_phase.get(prefix, 0.0))) * TAU
+			target = rest + Vector3(-_trip_sign * 0.05 * u, 0.03 + 0.05 * absf(sin(phi)), 0.025 * sin(phi))
+		_ik_leg(prefix, target)
+
+
+func _pose_recover(t: float, u: float) -> void:
+	if _skel == null:
+		return
+	var rim_x := _hole_center.x - _trip_sign * 0.40
+	for prefix in _ALL_LEGS:
+		var rest: Vector3 = _heading_to_global(_rest_ank_char[prefix])
+		var phi := (t * 4.1 + float(_flail_phase.get(prefix, 0.0))) * TAU
+		var target: Vector3
+		if _lead_leg(prefix):
+			target = Vector3(lerpf(rest.x, rim_x, 0.40), rest.y + 0.04 * u + 0.03 * absf(sin(phi)), rest.z)
+		else:
+			target = rest + Vector3(-_trip_sign * 0.07 * u, 0.02 + 0.07 * absf(sin(phi)), 0.03 * cos(phi))
+		_ik_leg(prefix, target)
 
 
 func _step_stuck(_delta: float) -> void:

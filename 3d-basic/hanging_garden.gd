@@ -208,7 +208,8 @@ func _send_walk_to_hole() -> void:
 func _try_drop_in() -> bool:
 	if _apple == null or _hole == null or not _hole.is_through():
 		return false
-	if absf(_apple.global_position.x - _hole_top().x) > 0.20:
+	# Trip on the near rim, not after the body is already over the pit.
+	if absf(_apple.global_position.x - _hole_top().x) > 0.50:
 		return false
 	_apple.fall_into_hole(_hole_top())
 	return true
@@ -313,7 +314,12 @@ func _frame_hole(delta: float = 1.0) -> void:
 	if _apple:
 		var ap: Vector3 = _apple.follow_point()
 		var mode := _apple.hole_mode()
-		if mode == "stuck" or mode == "escape" or mode == "drop_in":
+		if mode == "drop_in" and ap.y > hole_pt.y - 0.18:
+			origin = ap.lerp(hole_pt, 0.28)
+			dist = 2.90
+			height = 0.52
+			look_y = 0.04
+		elif mode == "stuck" or mode == "escape" or mode == "drop_in":
 			origin = ap.lerp(hole_pt, 0.12)
 			dist = 2.55
 			height = 0.28
