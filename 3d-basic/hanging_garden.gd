@@ -3,7 +3,8 @@ extends Node3D
 
 # Upper terrace with a shovel-dug round hole. Three scoops, then one apple
 # walks in, sticks (too narrow), wriggles out as the hole fills, then a
-# smash-through that restores instantly. Camera on the face side (-Z).
+# smash-through that restores instantly and splats on the lower terrace.
+# That apple is done. Camera on the face side (-Z).
 
 const COLUMNS := 10
 const APPLE_WIDTH := 1.16
@@ -213,12 +214,6 @@ func _try_drop_in() -> bool:
 	return true
 
 
-func _reset_apple() -> void:
-	var half := APPLE_WIDTH * float(COLUMNS) * 0.5
-	var margin := 0.70
-	_apple.reset_on_ledge(-half + margin, half - margin, 0.0, apple_start_x, 1.0, 0.0)
-
-
 func _step_demo(delta: float) -> void:
 	if _hole == null or _apple == null:
 		return
@@ -296,14 +291,15 @@ func _step_demo(delta: float) -> void:
 	elif _demo == "smash":
 		if _apple.global_position.y < _hole.global_position.y - 0.22 and _hole.is_through() and not _hole.is_busy():
 			_hole.begin_instant_fill(false)
-		if not _apple.is_smashing_through() and not _apple.is_airborne() and not _hole.is_busy():
-			_demo = "landed"
+		if _apple.is_splatting() or _apple.is_splatted() or _apple.is_chunked() or _apple.is_absorbing():
+			_demo = "splat"
 			_demo_t = 0.0
-	elif _demo == "landed":
-		if _demo_t >= 1.15:
-			_demo = "wait"
+		elif not _apple.is_smashing_through() and not _apple.is_airborne() and not _hole.is_busy():
+			_demo = "splat"
 			_demo_t = 0.0
-			_reset_apple()
+	elif _demo == "splat":
+		# Fall-through apple is done: pancake, pile, absorb. Do not resurrect.
+		pass
 
 
 func _frame_hole(delta: float = 1.0) -> void:
@@ -322,10 +318,11 @@ func _frame_hole(delta: float = 1.0) -> void:
 			dist = 2.55
 			height = 0.28
 			look_y = -0.12
-		elif mode == "smash" or _apple.is_airborne() or ap.y < hole_pt.y - 0.55:
+		elif mode == "smash" or _apple.is_airborne() or _apple.is_splatting() or _apple.is_splatted() or _apple.is_chunked() or ap.y < hole_pt.y - 0.55:
 			origin = ap
 			dist = 3.70
 			height = 1.35
+			look_y = -0.08
 		elif _demo.begins_with("walk") or _demo == "out":
 			origin = ap.lerp(hole_pt, 0.40)
 			dist = 3.45

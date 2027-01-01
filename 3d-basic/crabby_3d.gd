@@ -55,6 +55,7 @@ extends CharacterBody3D
 @export var ledge_top_y := 0.0
 @export var wriggle_s := 5.0
 @export var climb_out_s := 1.85
+@export var stuck_sink := 0.26
 
 const _ALL_LEGS := ["FL", "FR", "BL", "BR"]
 
@@ -310,7 +311,7 @@ func fall_into_hole(center: Vector3, stuck_y: float = 1.0e8) -> void:
 	_hole_center = center
 	_hole_surface_y = ledge_top_y
 	if stuck_y > 1.0e7:
-		stuck_y = _hole_surface_y - _body_bottom_local - 0.14
+		stuck_y = _hole_surface_y - _body_bottom_local - stuck_sink
 	_stuck_y = stuck_y
 	_hole_t = 0.0
 	_vel_y = 0.10
@@ -345,7 +346,8 @@ func smash_through_hole(land_y: float) -> void:
 	_vel_y = -0.55
 	_flail_t = 0.0
 	ledge_top_y = land_y
-	print("HOLE smash-through land_y=", snappedf(land_y, 0.01))
+	splat_on_land = true
+	print("HOLE smash-through land_y=", snappedf(land_y, 0.01), " splat")
 
 
 func reset_on_ledge(min_x: float, max_x: float, z: float, start_x: float, start_sign: float, top_y: float) -> void:
