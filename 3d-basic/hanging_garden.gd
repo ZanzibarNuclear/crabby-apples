@@ -1,10 +1,9 @@
 class_name CrabbyGarden3D
 extends Node3D
 
-# Two hanging-garden terraces. The apple follows a scripted walk on the
-# upper ledge (stop-and-go, a few direction changes), then walks off onto
-# a second floor below (same bricks, shifted in X). Camera stays in front
-# of the face.
+# Two hanging-garden terraces. The apple walks one way, stops, walks the
+# other way, and goes straight off onto a second floor below (same bricks,
+# shifted in X). Camera stays in front of the face.
 
 const COLUMNS := 10
 const APPLE_WIDTH := 1.16
@@ -73,16 +72,10 @@ func _ready() -> void:
 
 
 func _walk_script(_upper_min: float, upper_max: float) -> Array:
-	# Choreography, not a strategy. Turns happen on purpose, including a
-	# feint toward the drop, then the finale walk-off.
+	# One way, stop, the other way, then straight off the lip. No feint.
 	return [
 		{"act": "walk", "sign": -1.0, "to": -3.55},
-		{"act": "turn", "sign": 1.0},
-		{"act": "walk", "sign": 1.0, "to": 2.45},
-		{"act": "pause", "dur": 0.58},
-		{"act": "turn", "sign": -1.0},
-		{"act": "walk", "sign": -1.0, "to": -1.65},
-		{"act": "pause", "dur": 0.42},
+		{"act": "pause", "dur": 0.52},
 		{"act": "turn", "sign": 1.0},
 		{"act": "drop", "sign": 1.0, "to": upper_max + 1.0},
 	]

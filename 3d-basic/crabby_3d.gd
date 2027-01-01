@@ -15,9 +15,10 @@ extends CharacterBody3D
 # (bounce / pitch / roll) from that gait; the camera follows a terrace
 # point so the view does not shake. Pace is stop-and-go at mixed speeds.
 #
-# Scripted walk on the upper ledge (stop-and-go beats, a few turns), then
-# walks off onto a second floor below. Fall: gravity, legs flail. On land
-# the legs snap, the body squashes, then a chunk pile.
+# Scripted walk on the upper ledge (one way, stop, the other way), then
+# walks straight off onto a second floor below. Fall: gravity, legs flail.
+# On land the legs snap, the body squashes, holds as a pancake, then a
+# chunk pile that lingers before it soaks into the floor.
 #
 # Godot 4 bone pose is absolute. Compose rest * extra.
 
@@ -42,7 +43,9 @@ extends CharacterBody3D
 @export var squash_y := 0.38
 @export var squash_xz := 1.52
 @export var squash_s := 0.22
-@export var chunk_at := 0.78
+@export var pancake_hold_s := 0.95
+@export var pile_hold_s := 1.85
+@export var absorb_s := 1.45
 @export var pace := true
 @export var walk_speed := 0.72
 @export var turn_seconds := 0.5
@@ -107,6 +110,9 @@ var _debris: Array = []
 var _fx: Array = []
 var _jaw_splat := 0.0
 var _chunked := false
+var _absorbing := false
+var _pile_t := 0.0
+var _absorb_t := 0.0
 var _pile_center := Vector3.ZERO
 var _flesh_mat: StandardMaterial3D
 var _juice_mat: StandardMaterial3D
@@ -321,6 +327,9 @@ func begin_drop(height: float) -> void:
 	_squashing = false
 	_splatted = false
 	_chunked = false
+	_absorbing = false
+	_pile_t = 0.0
+	_absorb_t = 0.0
 	_squash_t = 0.0
 	_drop_vel = 0.0
 	_vel_y = 0.15
@@ -351,6 +360,14 @@ func is_splatted() -> bool:
 
 func is_chunked() -> bool:
 	return _chunked
+
+
+func is_holding_pancake() -> bool:
+	return _squashing and not _chunked and _squash_t >= squash_s
+
+
+func is_absorbing() -> bool:
+	return _absorbing
 
 
 func _yaw_for(sign: float) -> float:
@@ -756,6 +773,10 @@ func _begin_splat() -> void:
 	_dropping_body = true
 	_squashing = false
 	_splatted = false
+	_chunked = false
+	_absorbing = false
+	_pile_t = 0.0
+	_absorb_t = 0.0
 	_drop_vel = 0.35
 	_squash_t = 0.0
 	_jaw_splat = 0.55
@@ -880,6 +901,9 @@ func _on_ledge_xz(p: Vector3) -> bool:
 
 
 func _step_debris(delta: float) -> void:
+	if _absorbing:
+		_step_absorb(delta)
+		return
 	for d in _debris:
 		var node: Node3D = d["node"]
 		if node == null or not is_instance_valid(node):
@@ -924,6 +948,98 @@ func _step_debris(delta: float) -> void:
 			omega = Vector3.ZERO
 		d["vel"] = vel
 		d["omega"] = omega
+	if _chunked:
+		_pile_t += delta
+		if _pile_t >= pile_hold_s:
+			_begin_absorb()
+
+
+func _mesh_instances_under(n: Node) -> Array:
+	var out: Array = []
+	if n is MeshInstance3D:
+		out.append(n)
+	for c in n.get_children():
+		out.append_array(_mesh_instances_under(c))
+	return out
+
+
+func _prep_fade_mat(node: Node) -> void:
+	for mi_n in _mesh_instances_under(node):
+		var mi: MeshInstance3D = mi_n
+		var src: Material = mi.material_override
+		if src == null:
+			src = mi.get_active_material(0)
+		if src == null:
+			continue
+		var dup: Material = src.duplicate()
+		if dup is StandardMaterial3D:
+			var sm: StandardMaterial3D = dup
+			sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			var col := sm.albedo_color
+			sm.albedo_color = Color(col.r, col.g, col.b, col.a)
+		mi.material_override = dup
+
+
+func _fade_mat(node: Node, alpha: float) -> void:
+	for mi_n in _mesh_instances_under(node):
+		var mi: MeshInstance3D = mi_n
+		var mat := mi.material_override
+		if mat is StandardMaterial3D:
+			var sm: StandardMaterial3D = mat
+			var col := sm.albedo_color
+			sm.albedo_color = Color(col.r, col.g, col.b, alpha)
+
+
+func _begin_absorb() -> void:
+	if _absorbing:
+		return
+	_absorbing = true
+	_absorb_t = 0.0
+	print("ABSORB start debris=", _debris.size())
+	for d in _debris:
+		var node: Node3D = d.get("node")
+		if node == null or not is_instance_valid(node):
+			continue
+		d["rest_pos"] = node.global_position
+		d["rest_scale"] = node.scale
+		d["vel"] = Vector3.ZERO
+		d["omega"] = Vector3.ZERO
+		_prep_fade_mat(node)
+	for n in _fx:
+		if n is MeshInstance3D and str(n.name) == "JuiceStain":
+			_prep_fade_mat(n)
+
+
+func _step_absorb(delta: float) -> void:
+	_absorb_t += delta
+	var u := clampf(_absorb_t / maxf(absorb_s, 0.05), 0.0, 1.0)
+	u = u * u * (3.0 - 2.0 * u)
+	for d in _debris:
+		var node: Node3D = d.get("node")
+		if node == null or not is_instance_valid(node):
+			continue
+		var rest_pos: Vector3 = d.get("rest_pos", node.global_position)
+		var rest_scl: Vector3 = d.get("rest_scale", node.scale)
+		var kind := str(d.get("kind", "chunk"))
+		var sink := ledge_top_y + 0.006
+		var p := rest_pos
+		p.y = lerpf(rest_pos.y, sink, u)
+		node.global_position = p
+		var flat := Vector3(rest_scl.x * (1.0 + 0.55 * u), rest_scl.y * (1.0 - 0.88 * u), rest_scl.z * (1.0 + 0.55 * u))
+		if kind == "juice":
+			flat = Vector3(rest_scl.x * (1.0 + 0.35 * u), rest_scl.y * (1.0 - 0.55 * u), rest_scl.z * (1.0 + 0.35 * u))
+		node.scale = flat
+		var alpha := lerpf(1.0, 0.0, u)
+		if kind == "juice":
+			alpha = lerpf(0.82, 0.0, u)
+		_fade_mat(node, alpha)
+	for n in _fx:
+		if n is MeshInstance3D and str(n.name) == "JuiceStain":
+			var stain: MeshInstance3D = n
+			stain.scale = Vector3(1.0 + 0.28 * u, 1.0, 1.0 + 0.28 * u)
+			_fade_mat(stain, lerpf(0.55, 0.16, u))
+	if u >= 1.0 and _absorb_t - delta < absorb_s:
+		print("ABSORB done")
 
 
 func _skin_mat() -> Material:
@@ -1144,6 +1260,8 @@ func _step_squash(delta: float) -> void:
 		_squashing = false
 		_splatted = true
 		_splatting = false
+		if not _chunked:
+			_burst_pile()
 		return
 	_squash_t += delta
 	var u := clampf(_squash_t / maxf(squash_s, 0.05), 0.0, 1.0)
@@ -1154,10 +1272,12 @@ func _step_squash(delta: float) -> void:
 	_visual.scale = Vector3(sx, sy, sz)
 	_visual.position.y = -_body_bottom_local * sy
 	_jaw_splat = lerpf(_jaw_splat, 1.0, 1.0 - exp(-14.0 * delta))
-	var raw := clampf(_squash_t / maxf(squash_s, 0.05), 0.0, 1.0)
-	if raw >= chunk_at and not _chunked:
+	if u < 1.0:
+		return
+	if _squash_t - delta < squash_s:
+		print("PANCAKE hold s=", pancake_hold_s)
+	if not _chunked and _squash_t >= squash_s + pancake_hold_s:
 		_burst_pile()
-	if u >= 1.0:
 		_squashing = false
 		_splatted = true
 		_splatting = false
