@@ -53,6 +53,8 @@ extends CharacterBody3D
 @export var bump_impact := 0.85
 @export var foot_drop := 0.128
 @export var ledge_top_y := 0.0
+@export var wriggle_s := 5.0
+@export var climb_out_s := 1.85
 
 const _ALL_LEGS := ["FL", "FR", "BL", "BR"]
 
@@ -133,7 +135,6 @@ var _hole_center := Vector3.ZERO
 var _stuck_y := 0.0
 var _hole_surface_y := 0.0
 var _hole_t := 0.0
-var _squeeze := 1.0
 
 # Irregular threatening pace: creep, stare, lunge, hitch, walk, pause, burst, slow.
 const _BEAT_SPEED := [0.40, 0.0, 1.42, 0.0, 0.86, 0.0, 1.28, 0.46]
@@ -300,23 +301,26 @@ func is_smashing_through() -> bool:
 	return _hole_mode == "smash"
 
 
-func fall_into_hole(center: Vector3, stuck_y: float) -> void:
+func fall_into_hole(center: Vector3, stuck_y: float = 1.0e8) -> void:
 	clear_walk_script()
 	_turning = false
 	_airborne = false
 	_settling = false
 	_hole_mode = "drop_in"
 	_hole_center = center
-	_stuck_y = stuck_y
 	_hole_surface_y = ledge_top_y
+	if stuck_y > 1.0e7:
+		stuck_y = _hole_surface_y - _body_bottom_local - 0.14
+	_stuck_y = stuck_y
 	_hole_t = 0.0
 	_vel_y = 0.10
 	_speed_mul = 0.0
 	_speed_target = 0.0
 	_flail_t = 0.0
-	_squeeze = 1.0
+	if _visual:
+		_visual.scale = Vector3.ONE
 	print("HOLE drop-in x=", snappedf(global_position.x, 0.01), " toward=", snappedf(center.x, 0.01),
-			" stuck_y=", snappedf(stuck_y, 0.01))
+			" stuck_y=", snappedf(_stuck_y, 0.01))
 
 
 func begin_escape() -> void:
@@ -325,6 +329,12 @@ func begin_escape() -> void:
 	_hole_mode = "escape"
 	_hole_t = 0.0
 	print("HOLE wriggle-out")
+
+
+func escape_u() -> float:
+	if _hole_mode != "escape":
+		return 0.0
+	return clampf(_hole_t / maxf(climb_out_s, 0.05), 0.0, 1.0)
 
 
 func smash_through_hole(land_y: float) -> void:
@@ -342,7 +352,6 @@ func reset_on_ledge(min_x: float, max_x: float, z: float, start_x: float, start_
 	_hole_mode = ""
 	_airborne = false
 	_settling = false
-	_squeeze = 1.0
 	_hole_t = 0.0
 	clear_walk_script()
 	if _visual:
@@ -1543,15 +1552,29 @@ func _step_settle(delta: float) -> void:
 		print("WALK after land")
 
 
-func _set_squeeze(xz: float, y: float) -> void:
-	_squeeze = xz
-	if _visual:
-		_visual.scale = Vector3(xz, y, xz)
+func _face_forward(delta: float) -> void:
+	_heading_yaw = lerp_angle(_heading_yaw, 0.0, 1.0 - exp(-7.0 * delta))
+
+
+func _pose_dangle(t: float) -> void:
+	# Legs hang through the hole and kick below the floor. Body stays apple-shaped.
+	if _skel == null:
+		return
+	for prefix in _ALL_LEGS:
+		var rest: Vector3 = _rest_ank_char[prefix]
+		var phase: float = float(_flail_phase.get(prefix, 0.0))
+		var phi := (t * 2.35 + phase) * TAU
+		var target_local := Vector3(rest.x * 0.12, rest.y - 0.18 + 0.05 * sin(phi), rest.z * 0.12 - 0.14)
+		target_local.x += 0.028 * cos(phi * 1.15)
+		target_local.z += 0.04 * sin(phi * 0.92)
+		_ik_leg(prefix, to_global(target_local))
 
 
 func _step_hole(delta: float) -> void:
 	_hole_t += delta
 	_flail_t += delta
+	if _visual:
+		_visual.scale = Vector3.ONE
 	var chomp := chomp_hz * (1.85 if _hole_mode != "escape" else 1.45)
 	set_jaw_closed(0.5 * (1.0 - cos(_t * TAU * chomp)))
 	if _hole_mode == "drop_in":
@@ -1569,11 +1592,11 @@ func _step_drop_in(delta: float) -> void:
 	global_position.z = lerpf(global_position.z, _hole_center.z, 1.0 - exp(-6.0 * delta))
 	_vel_y -= gravity * 0.82 * delta
 	global_position.y += _vel_y * delta
+	_face_forward(delta)
 	var span := maxf(_hole_surface_y - _stuck_y, 0.05)
 	var u := clampf((_hole_surface_y - global_position.y) / span, 0.0, 1.0)
-	_set_squeeze(lerpf(1.0, 0.78, u), lerpf(1.0, 1.12, u))
-	rotation = Vector3(deg_to_rad(12.0) * u, _heading_yaw + sin(_t * 7.0) * 0.06 * u, deg_to_rad(-8.0) * u)
-	pose_flail(_flail_t)
+	rotation = Vector3(deg_to_rad(4.0) * u, _heading_yaw, 0.0)
+	_pose_dangle(_flail_t)
 	if global_position.y <= _stuck_y:
 		global_position.y = _stuck_y
 		global_position.x = _hole_center.x
@@ -1581,40 +1604,40 @@ func _step_drop_in(delta: float) -> void:
 		_vel_y = 0.0
 		_hole_mode = "stuck"
 		_hole_t = 0.0
-		print("HOLE stuck y=", snappedf(global_position.y, 0.01), " squeeze=", snappedf(_squeeze, 0.01))
+		print("HOLE stuck y=", snappedf(global_position.y, 0.01), " body_bottom=",
+				snappedf(global_position.y + _body_bottom_local, 0.01))
 
 
 func _step_stuck(_delta: float) -> void:
-	var wob := sin(_hole_t * 13.0)
-	global_position.x = _hole_center.x + wob * 0.028
-	global_position.z = _hole_center.z + cos(_hole_t * 11.0) * 0.020
-	global_position.y = _stuck_y + absf(sin(_hole_t * 9.0)) * 0.014
-	rotation = Vector3(deg_to_rad(11.0) + sin(_hole_t * 7.5) * 0.09, _heading_yaw + wob * 0.14,
-			deg_to_rad(-9.0) + cos(_hole_t * 8.5) * 0.08)
-	_set_squeeze(0.78 + sin(_hole_t * 16.0) * 0.018, 1.12)
-	pose_flail(_flail_t)
+	_face_forward(_delta)
+	var wob := sin(_hole_t * 11.0)
+	global_position.x = _hole_center.x + wob * 0.012
+	global_position.z = _hole_center.z + cos(_hole_t * 9.0) * 0.010
+	global_position.y = _stuck_y + absf(sin(_hole_t * 8.0)) * 0.010
+	rotation = Vector3(deg_to_rad(3.5) + sin(_hole_t * 6.5) * 0.03, _heading_yaw, cos(_hole_t * 7.0) * 0.04)
+	_pose_dangle(_flail_t)
 
 
 func _step_escape(_delta: float) -> void:
-	var dur := 1.66
-	var u := clampf(_hole_t / dur, 0.0, 1.0)
+	var u := escape_u()
 	var e := u * u * (3.0 - 2.0 * u)
 	var left := 1.0 - e
-	global_position.x = _hole_center.x + sin(_hole_t * 12.0) * 0.032 * left
-	global_position.z = _hole_center.z + cos(_hole_t * 10.0) * 0.018 * left
+	_face_forward(_delta)
+	global_position.x = _hole_center.x + sin(_hole_t * 10.0) * 0.014 * left
+	global_position.z = _hole_center.z + cos(_hole_t * 8.5) * 0.010 * left
 	global_position.y = lerpf(_stuck_y, _hole_surface_y, e)
-	_set_squeeze(lerpf(0.78, 1.0, e), lerpf(1.12, 1.0, e))
-	rotation = Vector3(deg_to_rad(11.0) * left, _heading_yaw + sin(_hole_t * 9.0) * 0.12 * left,
-			deg_to_rad(-9.0) * left)
-	if e < 0.78:
-		pose_flail(_flail_t)
+	rotation = Vector3(deg_to_rad(3.5) * left, _heading_yaw, 0.0)
+	if e < 0.72:
+		_pose_dangle(_flail_t)
 	else:
 		pose_gait(_gait_t)
 		_gait_t += _delta * 0.55
 	if u >= 1.0:
 		_hole_mode = ""
-		_set_squeeze(1.0, 1.0)
+		if _visual:
+			_visual.scale = Vector3.ONE
 		global_position = Vector3(_hole_center.x, _hole_surface_y, _hole_center.z)
+		_heading_yaw = _yaw_for(_walk_sign)
 		rotation = Vector3(0.0, _heading_yaw, 0.0)
 		_speed_mul = 0.0
 		_speed_target = 0.0
@@ -1622,18 +1645,20 @@ func _step_escape(_delta: float) -> void:
 
 
 func _step_smash(delta: float) -> void:
-	var pop := clampf(_hole_t / 0.16, 0.0, 1.0)
-	_set_squeeze(lerpf(0.78, 1.0, pop), lerpf(1.12, 1.0, pop))
+	if _visual:
+		_visual.scale = Vector3.ONE
 	global_position.x = _hole_center.x
 	global_position.z = _hole_center.z
 	_vel_y -= gravity * delta
 	global_position.y += _vel_y * delta
 	var dive := clampf(-_vel_y / 9.5, 0.0, 1.0)
 	rotation = Vector3(deg_to_rad(16.0) * dive, _heading_yaw, 0.0)
-	pose_flail(_flail_t)
+	if _hole_t < 0.12:
+		_pose_dangle(_flail_t)
+	else:
+		pose_flail(_flail_t)
 	if global_position.y <= ledge_top_y:
 		_hole_mode = ""
-		_set_squeeze(1.0, 1.0)
 		_land()
 
 

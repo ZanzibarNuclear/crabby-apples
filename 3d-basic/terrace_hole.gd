@@ -86,6 +86,31 @@ func begin_gradual_fill(with_stand_in: bool = false) -> void:
 	print("HOLE gradual fill start scoops=", scoops_open, " stand_in=", with_stand_in)
 
 
+func fill_from_rise(u: float) -> void:
+	# u 0 = still through; u 1 = solid. Dirt fills from the bottom as the apple climbs.
+	u = clampf(u, 0.0, 1.0)
+	var filled := mini(SCOOPS, int(floor(u * float(SCOOPS) + 0.001)))
+	if u >= 0.995:
+		filled = SCOOPS
+	var want := SCOOPS - filled
+	if want > scoops_open:
+		return
+	if want == scoops_open:
+		if want == 0:
+			_mode = ""
+		return
+	scoops_open = want
+	last_restore = "gradual"
+	_apply_visual()
+	print("HOLE fill from rise u=", snappedf(u, 0.02), " scoops=", scoops_open)
+	if scoops_open <= 0:
+		_mode = ""
+		_mode_t = 0.0
+		if _stand_in:
+			_stand_in.visible = false
+		print("HOLE restored gradual")
+
+
 func begin_instant_fill(with_stand_in: bool = false) -> void:
 	if is_busy() or scoops_open <= 0:
 		return

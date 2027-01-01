@@ -209,7 +209,7 @@ func _try_drop_in() -> bool:
 		return false
 	if absf(_apple.global_position.x - _hole_top().x) > 0.20:
 		return false
-	_apple.fall_into_hole(_hole_top(), -0.32)
+	_apple.fall_into_hole(_hole_top())
 	return true
 
 
@@ -246,12 +246,15 @@ func _step_demo(delta: float) -> void:
 			_demo = "stuck"
 			_demo_t = 0.0
 	elif _demo == "stuck":
-		if _demo_t >= 1.15:
+		if _demo_t >= _apple.wriggle_s:
 			_demo = "escape"
 			_demo_t = 0.0
 			_apple.begin_escape()
-			_hole.begin_gradual_fill(false)
 	elif _demo == "escape":
+		if _apple.is_escaping():
+			_hole.fill_from_rise(_apple.escape_u())
+		else:
+			_hole.fill_from_rise(1.0)
 		if not _apple.is_escaping() and _hole.is_solid():
 			_demo = "out"
 			_demo_t = 0.0
@@ -310,13 +313,15 @@ func _frame_hole(delta: float = 1.0) -> void:
 	var origin := hole_pt
 	var dist := cam_distance
 	var height := cam_height
+	var look_y := cam_look_y
 	if _apple:
 		var ap: Vector3 = _apple.follow_point()
 		var mode := _apple.hole_mode()
 		if mode == "stuck" or mode == "escape" or mode == "drop_in":
-			origin = ap.lerp(hole_pt, 0.18)
-			dist = 2.85
-			height = 1.02
+			origin = ap.lerp(hole_pt, 0.12)
+			dist = 2.55
+			height = 0.28
+			look_y = -0.12
 		elif mode == "smash" or _apple.is_airborne() or ap.y < hole_pt.y - 0.55:
 			origin = ap
 			dist = 3.70
@@ -333,7 +338,7 @@ func _frame_hole(delta: float = 1.0) -> void:
 		_cam_ready = true
 		k = 1.0
 	_cam_origin = _cam_origin.lerp(origin, k)
-	var look := _cam_origin + Vector3(0.0, cam_look_y, 0.0)
+	var look := _cam_origin + Vector3(0.0, look_y, 0.0)
 	var desired := Vector3(_cam_origin.x, _cam_origin.y + height, -dist)
 	if not _cam_pos.length_squared() > 0.0:
 		_cam_pos = desired
